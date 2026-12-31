@@ -17,6 +17,7 @@ services in `gas.js`, so they do not prove that the real service behaves the sam
 
     node apps-script/build.js
     node tests/t_server.js          # codes, rights, merging, pictures, archive
+    node tests/t_install.js         # the installer, with a stand-in for Google's clasp tool
     node tests/t_gs.js              # several devices at once, lost connection, signatures
 
 `keys.js` always lists `chatS` as missing. That is the start of `chatS1` to `chatS3`, not a real gap.
