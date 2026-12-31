@@ -35,7 +35,7 @@ const LEVEL_TO_WRITE = { notices: 2, sched: 2, pub: 2, rev: 2, docs: 4 };
 /* ================= the page ================= */
 function doGet() {
   if (!props_().getProperty('SHEET_ID')) setup();
-  return HtmlService.createHtmlOutputFromFile('index').setTitle(APP_NAME).addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  return HtmlService.createHtmlOutput(PAGE).setTitle(APP_NAME).addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 /* ================= first run ================= */

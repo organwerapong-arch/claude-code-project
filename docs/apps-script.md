@@ -1,16 +1,15 @@
 # ติดตั้งแอปใน Google Drive ของโรงแรม
 
-ทำครั้งเดียว ประมาณ 10 นาที ควรทำบนคอมพิวเตอร์ และต้องเข้าสู่ระบบด้วย**บัญชี Google ของโรงแรม**ก่อน
+ทำครั้งเดียว ประมาณ 5 นาที ควรทำบนคอมพิวเตอร์ และต้องเข้าสู่ระบบด้วย**บัญชี Google ของโรงแรม**ก่อน
 
-## 1. วางไฟล์
+## 1. วางโค้ด
 
 1. เปิด https://script.google.com แล้วกด **โปรเจ็กต์ใหม่ (New project)** ดูมุมขวาบนว่าเป็นบัญชีของโรงแรม
 2. ตั้งชื่อโปรเจ็กต์ เช่น `Davoni Namkhan Workspace`
-3. ในไฟล์ `Code.gs` ลบของเดิมออกให้หมด แล้ววางเนื้อหาจาก [apps-script/Code.gs](../apps-script/Code.gs)
-4. กด **+** ข้างคำว่า "ไฟล์ (Files)" เลือก **HTML** ตั้งชื่อว่า `index` (ตัวเล็ก ไม่ต้องพิมพ์ .html) ลบของเดิมออก แล้ววางเนื้อหาจาก [apps-script/index.html](../apps-script/index.html)
-5. กดบันทึก (Ctrl+S)
+3. คลิกในช่องโค้ด กด Ctrl+A แล้วกด Delete จากนั้นวางเนื้อหาจาก [apps-script/Code.gs](../apps-script/Code.gs) (ไฟล์เดียว มีทั้งแอปอยู่ข้างใน)
+4. กดบันทึก (Ctrl+S)
 
-การคัดลอกจาก GitHub: เปิดไฟล์ แล้วกดปุ่ม **Copy raw file** ที่มุมขวาบนของเนื้อหา
+วิธีคัดลอก: เปิด [หน้าโค้ดล้วน](https://raw.githubusercontent.com/organwerapong-arch/claude-code-project/main/apps-script/Code.gs) กด Ctrl+A แล้ว Ctrl+C
 
 ## 2. สร้างชีตและรหัสเข้าใช้
 
@@ -43,7 +42,7 @@
 
 ## เมื่อมีเวอร์ชันใหม่
 
-วางไฟล์ใหม่ทับทั้งสองไฟล์ แล้วไปที่ **Deploy > จัดการการทำให้ใช้งานได้ (Manage deployments)** กดรูปดินสอ เลือกเวอร์ชัน **เวอร์ชันใหม่ (New version)** แล้วกด Deploy ลิงก์เดิมจะใช้ต่อได้ และข้อมูลไม่หาย
+วาง `Code.gs` ใหม่ทับของเดิมทั้งหมด แล้วไปที่ **Deploy > จัดการการทำให้ใช้งานได้ (Manage deployments)** กดรูปดินสอ เลือกเวอร์ชัน **เวอร์ชันใหม่ (New version)** แล้วกด Deploy ลิงก์เดิมจะใช้ต่อได้ และข้อมูลไม่หาย
 
 ## ถ้ามีปัญหา
 
@@ -53,4 +52,4 @@
 
 ## สำหรับคนดูแลโค้ด
 
-แก้ที่ `apps-script/src/server.gs`, `js/` และ `css/` แล้วรัน `node apps-script/build.js` เพื่อสร้าง `Code.gs` กับ `index.html` ใหม่ ทดสอบด้วย `node tests/t_server.js` และ `node tests/t_gs.js` ซึ่งใช้ตัวจำลองบริการของ Google ใน `tests/gas.js`
+แก้ที่ `apps-script/src/server.gs`, `js/` และ `css/` แล้วรัน `node apps-script/build.js` เพื่อสร้าง `Code.gs` ใหม่ ทดสอบด้วย `node tests/t_server.js` และ `node tests/t_gs.js` ซึ่งใช้ตัวจำลองบริการของ Google ใน `tests/gas.js`

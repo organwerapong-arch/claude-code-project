@@ -1,6 +1,5 @@
-/* Makes the two files that go into the Google Apps Script editor, from the same source as the plain page:
-     apps-script/Code.gs     src/server.gs + js/merge.js + the starting lists
-     apps-script/index.html  the page with its styles and scripts inside
+/* Makes the one file that is pasted into the Google Apps Script editor, from the same source as the plain page:
+     apps-script/Code.gs = src/server.gs + js/merge.js + the starting lists + the whole page as text
    Run: node apps-script/build.js */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(root, f), 'utf8');
@@ -39,5 +38,9 @@ page = page.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_m, f) => '
 const js = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('');
 if (/(src|href)="(css|js)\//.test(page)) throw new Error('A file was not put inside the page');
 if (js.includes('//') || /<\/?script/i.test(js)) throw new Error('Script text contains // or a script tag');
-fs.writeFileSync(path.join(__dirname, 'Code.gs'), code); fs.writeFileSync(path.join(__dirname, 'index.html'), page);
-console.log('Code.gs', code.length, 'index.html', page.length);
+const all = code + '\n/* The page, one string for each line. */\nconst PAGE = [\n' + page.split('\n').map(x => JSON.stringify(x)).join(',\n') + '\n].join("\\n");\n';
+if (vm.runInNewContext(all + ';PAGE', {}) !== page) throw new Error('The page did not survive packing');
+fs.writeFileSync(path.join(__dirname, 'Code.gs'), all);
+/* Project settings. The web app runs as the owner, and visitors need no Google account because the app checks its own codes. */
+fs.writeFileSync(path.join(__dirname, 'appsscript.json'), JSON.stringify({ timeZone: 'Asia/Vientiane', runtimeVersion: 'V8', exceptionLogging: 'STACKDRIVER', oauthScopes: ['https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/drive'], webapp: { executeAs: 'USER_DEPLOYING', access: 'ANYONE_ANONYMOUS' } }, null, 2) + '\n');
+console.log('Code.gs', Buffer.byteLength(all), 'bytes');

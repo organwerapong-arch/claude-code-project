@@ -1,5 +1,5 @@
 /* A stand-in for Google Apps Script, strict about the things the real one refuses: writing outside the grid, uneven rows,
-   cells over 50,000 characters, text that would turn into a formula. Serves apps-script/index.html and runs apps-script/Code.gs. */
+   cells over 50,000 characters, text that would turn into a formula. Runs apps-script/Code.gs and serves the page inside it. */
 const fs = require('fs'), path = require('path'), vm = require('vm'), http = require('http'), crypto = require('crypto');
 const dir = path.join(__dirname, '..', 'apps-script'), HEAD = ['doGet', 'setup', 'apiLogin', 'apiLoad', 'apiSync', 'apiPhoto'];
 exports.world = () => {
@@ -38,7 +38,7 @@ exports.world = () => {
     Utilities: { Charset: { UTF_8: 'utf8' }, getUuid: () => crypto.randomUUID(), base64Encode: b => Buffer.from(b).toString('base64'), base64Decode: s => [...Buffer.from(s, 'base64')], base64EncodeWebSafe: b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'), computeHmacSha256Signature: (x, k) => [...crypto.createHmac('sha256', k).update(x).digest()], newBlob: (b, t, n) => new Blob(b, t, n), formatDate: (d, tz, f) => { if (tz !== 'Asia/Vientiane') throw new Error('Zone'); const x = new Date(d.getTime() + 7 * 36e5); return f.replace('yyyy', x.getUTCFullYear()).replace('MM', pad(x.getUTCMonth() + 1)).replace('dd', pad(x.getUTCDate())).replace('HH', pad(x.getUTCHours())).replace('mm', pad(x.getUTCMinutes())).replace('ss', pad(x.getUTCSeconds())); } },
     DriveApp: { createFolder: folder, getFolderById: id => W.folders[id], getFileById: id => { if (W.books[id]) return { moveTo() {} }; if (!W.files[id]) throw new Error('No such file'); return W.files[id]; } },
     SpreadsheetApp: { WrapStrategy: { CLIP: 1 }, create: n => new Book(n), openById: id => { if (!W.books[id]) throw new Error('No such book'); return W.books[id]; }, flush() {}, newDataValidation: v },
-    HtmlService: { createHtmlOutputFromFile: n => { const o = { html: fs.readFileSync(path.join(dir, n + '.html'), 'utf8'), setTitle: () => o, addMetaTag: (k, x) => { o.meta = `<meta name="${k}" content="${x}">`; return o; } }; return o; } },
+    HtmlService: { createHtmlOutput: html => { const o = { html, setTitle: () => o, addMetaTag: (k, x) => { o.meta = `<meta name="${k}" content="${x}">`; return o; } }; return o; } },
   });
   vm.runInContext(fs.readFileSync(path.join(dir, 'Code.gs'), 'utf8'), ctx);
   W.run = (fn, text) => { if (!HEAD.includes(fn)) throw new Error('Not callable: ' + fn); W.calls++; return ctx[fn](text); };
