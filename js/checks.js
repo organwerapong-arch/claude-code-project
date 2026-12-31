@@ -46,7 +46,7 @@ A.form = x => {
   if (F.kind === 'meas' || F.kind === 'oil') { D.u ??= {}; F.units.forEach(u => { D.u[u.k] ??= { v: '' }; }); }
   if (F.kind === 'duty') D.s ??= F.sets.map((s, i) => { const c = onShift(ST.prop, F.d); return { who: c.length ? c[i % c.length].id : '', done: null, why: '', head: null }; });
   if (F.kind === 'rooms') { const prev = db().subs.filter(s => s.f === k && s.d <= day).sort((a, b) => a.d.localeCompare(b.d)).pop(); D.r ??= { ...(prev ? prev.data.r : {}) }; PROPS[ST.prop].rooms.forEach(n => { D.r[n] ??= 'dirty'; }); }
-  if (F.kind === 'stock') { D.k ??= {}; stockOf(ST.prop).forEach(i => { D.k[i.k] ??= { open: db().stock[i.k] ?? 0, recv: '', loss: '', left: '', why: '' }; }); }
+  if (F.kind === 'stock') { D.k ??= {}; stockOf(ST.prop).forEach(i => { D.k[i.k] ??= { open: db().stock[i.k] ?? '', recv: '', loss: '', left: '', why: '' }; }); }
   closeDlg(); ST.tab = 'checks'; saveUI(); render(); scrollTo(0, 0);
 };
 A.formBack = () => { FM = null; render(); scrollTo(0, 0); };
@@ -118,7 +118,7 @@ function formTyped(path) {
   const patch = (id, html) => { const e = $(id); if (e && e.dataset.h !== html) { if (e.contains(document.activeElement)) return; e.innerHTML = html; e.dataset.h = html; } };
   if (F.kind === 'meas' && fld === 'v') { const u = F.units.find(x => x.k === k), s = measState(u), r = $('it_' + k); patch('mk_' + k, measMark(u)); if (r.dataset.s !== s) { r.dataset.s = s; $('ex_' + k).innerHTML = measExtra(u); } }
   if (F.kind === 'oil' && fld === 'v') { patch('mk_' + k, oilMark(F.units.find(x => x.k === k))); }
-  if (F.kind === 'stock' && fld !== 'why') { const i = STOCK.find(x => x.k === k); patch('mk_' + k, stockMark(i)); const need = !!stockExtra(i), ex = $('ex_' + k); if (need !== !!ex.firstChild) ex.innerHTML = stockExtra(i); }
+  if (F.kind === 'stock' && fld !== 'why') { const i = stockBy(k); patch('mk_' + k, stockMark(i)); const need = !!stockExtra(i), ex = $('ex_' + k); if (need !== !!ex.firstChild) ex.innerHTML = stockExtra(i); }
 }
 /** Every problem in the form as [element id, message]. */
 function formErrors() {
@@ -138,7 +138,7 @@ A.formSave = () => {
   const k = FM.k, F = FORMS[k], s = submit(ST.prop, k, FM.d, FM.data, { slot: FM.slot, wit: FM.wit, note: FM.note, photos: FM.photos });
   LS.set(drKey()); const n = openAlerts(ST.prop).filter(a => a.f === k && a.d === FM.d).length, slot = FM.slot; FM = null;
   if (F.kind === 'hourly') { const q = state(ST.prop, k, today()); if (q.miss.length && q.miss[0] !== slot) { A.form(k + '|' + today() + '|' + q.miss[0]); toast(tr('savedNext', q.miss[0]), 'ok'); return; } }
-  render(); scrollTo(0, 0); toast(s.q ? tr('savedOff') : n ? tr('savedAlert', n) : tr('saved_' + s.st), n ? 'bad' : 'ok');
+  render(); scrollTo(0, 0); toast((GS ? Sync.down || !navigator.onLine : s.q) ? tr('savedOff') : n ? tr('savedAlert', n) : tr('saved_' + s.st), n ? 'bad' : 'ok');
 };
 
 /* ================= managers' summary ================= */
@@ -147,7 +147,7 @@ A.dsr = v => { DSR = +v; redraw(); };
 A.dsa = v => { DSA = v; redraw(); };
 VIEW.dash = () => {
   const p = ST.prop, D = db(p), ds = lastDays(DSR), ks = FKEYS[p], subs = D.subs.filter(s => s.d >= ds[0]), tot = { done: 0, all: 0, late: 0, miss: 0 };
-  ds.forEach(d => ks.forEach(k => { const s = state(p, k, d); if (d === today() && (s.s === 'pending' || s.s === 'soon')) return; tot.all++; if (DONE[s.s]) tot.done++; else tot.miss++; if (s.s === 'late') tot.late++; }));
+  ds.forEach(d => ks.forEach(k => { const s = state(p, k, d); if (d === today() && (s.s === 'pending' || s.s === 'soon') || s.s === 'none') return; tot.all++; if (DONE[s.s]) tot.done++; else tot.miss++; if (s.s === 'late') tot.late++; }));
   const al = D.alerts.filter(a => a.d >= ds[0] || a.st === 'open'), cl = al.filter(a => a.cAt), avg = cl.length ? cl.reduce((n, a) => n + diffD(a.at.slice(0, 10), a.cAt.slice(0, 10)) * 1440 + mins(a.cAt.slice(11)) - mins(a.at.slice(11)), 0) / cl.length : 0;
   const kp = [[t('kComp'), tot.all ? Math.round(tot.done / tot.all * 100) + '%' : '–', t('ofN', tot.done, tot.all)], [t('kOn'), tot.done ? Math.round((tot.done - tot.late) / tot.done * 100) + '%' : '–', t('lateN', tot.late)], [t('kMiss'), tot.miss, t('forms')], [t('kAlerts'), openAlerts(p).length, t('closedN', cl.length)], [t('kFix'), cl.length ? esc(dur(avg)) : '–', t('avg')]];
   const miss = {}; subs.forEach(s => { if (s.data.i) Object.entries(s.data.i).forEach(([k, x]) => { if (x.v === 0) { const q = s.f + '|' + k; miss[q] = (miss[q] || 0) + 1; } }); });

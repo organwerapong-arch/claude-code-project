@@ -2,6 +2,17 @@
 const T = Object.fromEntries(rows(String.raw`
 appName=ระบบงานโรงแรมและรีสอร์ท|ລະບົບວຽກໂຮງແຮມ ແລະ ຣີສອດ|Hotel and resort workspace
 signIn=เข้าสู่ระบบ|ເຂົ້າສູ່ລະບົບ|Sign in
+signingIn=กำลังเข้าสู่ระบบ…|ກຳລັງເຂົ້າສູ່ລະບົບ…|Signing in…
+loading=กำลังโหลดข้อมูล…|ກຳລັງໂຫຼດຂໍ້ມູນ…|Loading…
+tryAgain=ลองใหม่|ລອງໃໝ່|Try again
+ePlace=รหัสนี้ใช้กับสถานที่นี้ไม่ได้ เลือกอีกแห่ง|ລະຫັດນີ້ໃຊ້ກັບສະຖານທີ່ນີ້ບໍ່ໄດ້ ເລືອກອີກແຫ່ງ|This code is for the other property. Choose it above
+eSession=หมดเวลาเข้าใช้ กรุณาใส่รหัสอีกครั้ง|ໝົດເວລາເຂົ້າໃຊ້ ກະລຸນາໃສ່ລະຫັດອີກຄັ້ງ|Your sign-in has ended. Enter your code again
+eServer=เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่|ເຊື່ອມຕໍ່ບໍ່ໄດ້ ກວດອິນເຕີເນັດແລ້ວລອງໃໝ່|Cannot connect. Check the internet and try again
+eDenied=ไม่ได้บันทึก {0} รายการ เพราะรหัสนี้ไม่มีสิทธิ์|ບໍ່ໄດ້ບັນທຶກ {0} ລາຍການ ເພາະລະຫັດນີ້ບໍ່ມີສິດ|{0} not saved: your code does not allow it
+eUnsent=ยังส่งไม่ครบ {0} รายการ กดอีกครั้งเพื่อออก|ຍັງສົ່ງບໍ່ຄົບ {0} ລາຍການ ກົດອີກຄັ້ງເພື່ອອອກ|{0} not sent yet. Press again to sign out
+eNoCount=ยังไม่ได้นับสต๊อกรายการนี้|ຍັງບໍ່ໄດ້ນັບສະຕັອກລາຍການນີ້|This item has not been counted yet
+picFail=เปิดรูปไม่ได้|ເປີດຮູບບໍ່ໄດ້|Picture not available
+st_none=ยังไม่เริ่มใช้|ຍັງບໍ່ເລີ່ມໃຊ້|Not started
 signInSub=ระบบงานประจำวันของ {0}|ລະບົບວຽກປະຈຳວັນຂອງ {0}|Daily operations for {0}
 code=รหัสเข้าใช้|ລະຫັດເຂົ້າໃຊ້|Access code
 codePh=ใส่รหัสของคุณ|ໃສ່ລະຫັດຂອງທ່ານ|Enter your code

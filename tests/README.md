@@ -12,4 +12,11 @@ Start a local server in the repository root, then run any of these (Playwright w
     node tests/t_edge.js            # day change, damaged or full storage, no internet
     node tests/t_frame.js           # saving files and AI answers inside Claude
 
+For the Google Apps Script version no local server is needed. Build it first; both tests use the stand-in for Google's
+services in `gas.js`, so they do not prove that the real service behaves the same way.
+
+    node apps-script/build.js
+    node tests/t_server.js          # codes, rights, merging, pictures, archive
+    node tests/t_gs.js              # several devices at once, lost connection, signatures
+
 `keys.js` always lists `chatS` as missing. That is the start of `chatS1` to `chatS3`, not a real gap.

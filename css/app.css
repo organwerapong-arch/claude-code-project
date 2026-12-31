@@ -28,6 +28,7 @@ small{font-size:13.5px;color:var(--mut)}.mut{color:var(--mut);font-size:14.5px}.
 .empty{display:flex;gap:8px;align-items:center;color:var(--mut);padding:10px 2px;font-size:15px}.empty .ic{color:var(--ok)}
 
 /* sign-in */
+.boot{min-height:100svh;display:grid;place-content:center;justify-items:center;gap:18px;background:#0F1E38;color:#F3E3C3;font-size:17px;text-align:center;padding:20px}.boot[data-p=namkhan]{background:#1F3B2C;color:#FBF6DF}.boot .btn{color:#14223B}
 .login{position:relative;min-height:100vh;min-height:100svh;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:100%;background:#0F1E38}
 .lp{position:relative;overflow:hidden}.lp .scene{position:absolute;inset:0;width:100%;height:100%}
 .lp::after{content:"";position:absolute;inset:0;background:#08111f;opacity:0;transition:opacity .3s;pointer-events:none}.login[data-sel=davoni] .lp[data-p=namkhan]::after,.login[data-sel=namkhan] .lp[data-p=davoni]::after{opacity:.35}

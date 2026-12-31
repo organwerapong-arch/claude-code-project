@@ -1,10 +1,12 @@
 /* State, saved data and working rules.
-   Everything the screens read or write goes through this file, so moving from this browser's storage
-   to Google Sheets later means replacing load/save here and nothing else. */
+   Everything the screens read or write goes through db() and commit() here. Opened as a plain page, the data is sample
+   data kept in this browser. Served by Google Apps Script (GS), it is the hotel's own data, shared through js/sync.js. */
+const GS = typeof google !== 'undefined' && !!(google.script && google.script.run);
 const KEY = 'hrw1_';
 const LS = {
-  get(k, d) { try { const v = localStorage.getItem(KEY + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { v === undefined ? localStorage.removeItem(KEY + k) : localStorage.setItem(KEY + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  mem: {},          /* used when the browser gives this page no storage */
+  get(k, d) { try { const v = localStorage.getItem(KEY + k); return v == null ? d : JSON.parse(v); } catch (e) { return k in this.mem ? JSON.parse(this.mem[k]) : d; } },
+  set(k, v) { try { v === undefined ? localStorage.removeItem(KEY + k) : localStorage.setItem(KEY + k, JSON.stringify(v)); return true; } catch (e) { if (v === undefined) delete this.mem[k]; else this.mem[k] = JSON.stringify(v); return false; } },
 };
 const ST = { lang: 'th', prop: 'davoni', user: null, tab: 'home', ...LS.get('ui', {}) };
 const saveUI = () => LS.set('ui', { lang: ST.lang, prop: ST.prop, user: ST.user, tab: ST.tab, docv: ST.docv });
@@ -22,10 +24,13 @@ const t = (k, ...a) => esc(tr(k, ...a));
 const p2 = n => String(n).padStart(2, '0');
 const dkey = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
 const dparse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-const today = () => dkey(new Date());
+/** The time at the property. With shared data it follows Google's clock, so a wrong clock or time zone on a phone does no harm. */
+let CLK = 0;
+const clock = () => new Date(Date.now() + CLK);
+const today = () => dkey(clock());
 const addD = (s, n) => { const d = dparse(s); d.setDate(d.getDate() + n); return dkey(d); };
 const diffD = (a, b) => Math.round((dparse(b) - dparse(a)) / 864e5);
-const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const nowMin = () => { const d = clock(); return d.getHours() * 60 + d.getMinutes(); };
 const mins = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 const hm = m => { m = Math.max(0, Math.min(1439, Math.round(m))); return p2(Math.floor(m / 60)) + ':' + p2(m % 60); };
 const nowHM = () => hm(nowMin());
@@ -56,7 +61,10 @@ PK.forEach(p => STAFF[p].forEach(s => { WHO[s.id] = s; }));
 Object.values(USERS).forEach(u => { WHO[u.id] = u; });
 const nm = id => WHO[id] ? L(WHO[id].n) : L(id);
 const dn = (k, p) => { const x = DEPT[k]; if (!x) return tr('allDept'); return L(Array.isArray(x[1]) ? x[1] : x[1][p || ST.prop]); };
-const stockOf = p => STOCK.filter(s => !s.only || s.only === p);
+const stockOf = p => STOCK.filter(s => GS ? s.on && DKEYS[p].includes(s.d) && (s.place === 'all' || s.place === p) : !s.only || s.only === p);
+const stockBy = k => STOCK.find(i => i.k === k) || { k, n: k, u: '', price: 0, min: 0, par: 0 };
+/** Day a document was last updated. The sample texts carry only an age in days. */
+const docDay = d => addD(GS ? Sync.start.slice(0, 10) : today(), GS ? 0 : -d.days);
 const docsOf = p => DOCS.filter(d => !d.only || d.only === p).map(d => ({ ...d, ...(db(p).docs[d.id] || {}) }));
 const can = lv => ST.user && RANK[ST.user.lv] >= RANK[lv];
 
@@ -64,6 +72,7 @@ const can = lv => ST.user && RANK[ST.user.lv] >= RANK[lv];
 const DBS = {};
 function db(p) {
   p = p || ST.prop;
+  if (GS) return DBS[p] || (DBS[p] = blankDb());
   if (!DBS[p]) {
     DBS[p] = LS.get('db_' + p, null) || seed(p);
     if (DBS[p].last !== today()) rollover(p);
@@ -72,6 +81,7 @@ function db(p) {
 }
 function commit(p) {
   p = p || ST.prop;
+  if (GS) return Sync.touch(p);
   if (!LS.set('db_' + p, DBS[p])) {
     /* Browser storage is full: let go of the oldest photos first, then try once more. */
     let left = 6; DBS[p].subs.forEach(s => { if (left < 0) return; if (s.photos && s.photos.length && s.d !== today()) { s.photos = []; left--; } });
@@ -153,31 +163,32 @@ function seed(p) {
   return D;
 }
 function plus2h(s) { const [d, tm] = s.split(' '), m = mins(tm) + 120; return m >= 1440 ? addD(d, 1) + ' ' + hm(m - 1440) : d + ' ' + hm(m); }
-const log = (a, x) => { db().log.push({ d: today(), u: ST.user.id, a, x }); if (db().log.length > 1500) db().log.shift(); commit(); };
+const log = (a, x) => { db().log.push({ id: uid(), d: today(), u: ST.user.id, a, x }); if (!GS && db().log.length > 1500) db().log.shift(); commit(); };
 
 /* ---------- rules ---------- */
 const DONE = { on_time: 1, late: 1, early: 1 };
 const subsOf = (p, f, d) => db(p).subs.filter(s => s.f === f && s.d === d);
 /** Where one form stands on one day. */
 function state(p, k, d) {
-  const f = FORMS[k], subs = subsOf(p, k, d), isT = d === today(), m = nowMin();
+  const f = FORMS[k], subs = subsOf(p, k, d), isT = d === today(), m = nowMin(), before = tm => d + ' ' + tm < (db(p).start || '');
   if (f.kind === 'hourly') {
-    const got = f.slots.filter(s => subs.some(x => x.slot === s)), miss = f.slots.filter(s => !got.includes(s) && (!isT || mins(s) + 30 < m)), cur = isT ? f.slots.find(s => !got.includes(s) && mins(s) + 30 >= m) : null;
-    const s = got.length === f.slots.length ? 'on_time' : miss.length ? (isT ? 'overdue' : 'missed') : cur && mins(cur) - m <= 30 ? 'soon' : 'pending';
+    const got = f.slots.filter(s => subs.some(x => x.slot === s)), miss = f.slots.filter(s => !got.includes(s) && !before(s) && (!isT || mins(s) + 30 < m)), cur = isT ? f.slots.find(s => !got.includes(s) && mins(s) + 30 >= m) : null;
+    const s = !got.length && before(f.slots[f.slots.length - 1]) ? 'none' : got.length === f.slots.length ? 'on_time' : miss.length ? (isT ? 'overdue' : 'missed') : cur && mins(cur) - m <= 30 ? 'soon' : 'pending';
     return { s, n: got.length, of: f.slots.length, miss, cur, sub: subs[subs.length - 1], late: miss.length ? m - mins(miss[0]) : 0, left: cur ? mins(cur) - m : 0 };
   }
   const sub = subs.length ? subs.reduce((a, b) => (b.at >= a.at ? b : a)) : null;
   if (sub) return { s: sub.st, sub };
+  if (before(f.due)) return { s: 'none' };
   if (d < today()) return { s: 'missed' };
   const left = mins(f.due) - m;
   return left < 0 ? { s: 'overdue', late: -left } : left <= 120 ? { s: 'soon', left } : { s: 'pending', left };
 }
 function dayScore(p, d, dep) {
   let done = 0, all = 0, over = 0, late = 0;
-  FKEYS[p].forEach(k => { if (dep && FORMS[k].d !== dep) return; const x = state(p, k, d); all++; if (DONE[x.s]) done++; if (x.s === 'overdue' || x.s === 'missed') over++; if (x.s === 'late') late++; });
+  FKEYS[p].forEach(k => { if (dep && FORMS[k].d !== dep) return; const x = state(p, k, d); if (x.s === 'none') return; all++; if (DONE[x.s]) done++; if (x.s === 'overdue' || x.s === 'missed') over++; if (x.s === 'late') late++; });
   return { done, all, over, late, pct: all ? Math.round(done / all * 100) : 0 };
 }
-const lowStock = p => stockOf(p).filter(i => (db(p).stock[i.k] ?? 0) < i.min);
+const lowStock = p => stockOf(p).filter(i => db(p).stock[i.k] != null && db(p).stock[i.k] < i.min);
 const openAlerts = p => db(p).alerts.filter(a => a.st === 'open');
 const unitOf = a => a.kind === 'crit' ? FORMS[a.f].items.find(i => i.k === a.k) : FORMS[a.f].units.find(u => u.k === a.k);
 const okUnit = (u, v) => v >= u.min && v <= u.max;
@@ -196,14 +207,14 @@ function submit(p, k, d, data, extra) {
   const D = db(p), f = FORMS[k], m = nowMin(), dueM = mins(extra.slot || f.due);
   const st = d !== today() || m > dueM + 30 ? 'late' : !extra.slot && m < dueM - 240 ? 'early' : 'on_time';
   D.subs = D.subs.filter(s => !(s.f === k && s.d === d && (s.slot || '') === (extra.slot || '')));
-  const s = { id: uid(), f: k, d, slot: extra.slot, at: nowHM(), by: ST.user.id, wit: extra.wit, note: extra.note, photos: extra.photos || [], st, data, q: navigator.onLine ? 0 : 1 };
+  const s = { id: uid(), f: k, d, slot: extra.slot, at: nowHM(), by: ST.user.id, wit: extra.wit, note: extra.note, photos: extra.photos || [], st, data, q: GS || navigator.onLine ? 0 : 1 };
   D.subs.push(s);
   /* Refilling a form replaces the alerts it opened earlier the same day. */
   D.alerts = D.alerts.filter(a => !(a.f === k && a.d === d && a.st === 'open'));
   const add = (kind, key, o) => D.alerts.push({ id: uid(), kind, f: k, k: key, d, at: stamp(), by: ST.user.id, re: [], due: plus2h(stamp()), st: 'open', ...o });
   if (f.kind === 'meas') f.units.forEach(u => { const x = data.u[u.k]; if (!x.skip && !okUnit(u, num(x.v))) add('meas', u.k, { val: num(x.v), u: u.u }); });
   if (f.kind === 'check') f.items.forEach(i => { const x = data.i[i.k]; if (i.crit && x.v === 0) add('crit', i.k, { val: x.n }); });
-  if (f.kind === 'stock') stockOf(p).forEach(i => { const x = data.k[i.k]; if (num(x.left) != null) { D.stock[i.k] = num(x.left); if (num(x.left) >= i.min) delete D.ordered[i.k]; } });
+  if (f.kind === 'stock') stockOf(p).forEach(i => { const x = data.k[i.k]; if (num(x.left) != null) { D.stock[i.k] = num(x.left); if (GS) Sync.abs[p].add('stock/' + i.k); if (num(x.left) >= i.min) delete D.ordered[i.k]; } });
   commit(p); return s;
 }
 /** Recent activity for the home page. */

@@ -4,7 +4,7 @@ const A = {};       /* click actions: data-a="name" data-x="argument" */
 const VIEW = {};    /* one drawing function per tab */
 const btn = (a, x, inner, cls, more) => `<button type="button" class="${cls || 'btn'}" data-a="${a}" data-x="${esc(x == null ? '' : x)}" ${more || ''}>${inner}</button>`;
 const pill = (c, tx) => `<span class="pill ${c}">${tx}</span>`;
-const STC = { on_time: 'ok', early: 'ok', late: 'warn', overdue: 'bad', missed: 'bad', soon: 'soon', pending: 'idle' };
+const STC = { none: 'idle', on_time: 'ok', early: 'ok', late: 'warn', overdue: 'bad', missed: 'bad', soon: 'soon', pending: 'idle' };
 const stPill = s => pill(STC[s], t('st_' + s));
 const empty = (tx, i) => `<p class="empty">${ic(i || 'circle-check')}<span>${tx}</span></p>`;
 const seg = (a, cur, list) => `<div class="seg" role="group">${list.map(([v, n]) => `<button type="button" data-a="${a}" data-x="${esc(v)}" aria-pressed="${v === cur}">${n}</button>`).join('')}</div>`;
@@ -21,7 +21,7 @@ A.close = closeDlg;
 function err(id, tx) { const e = $(id); if (!e) return toast(tx, 'bad'); const w = e.closest('.fl') || e.parentElement; w.classList.add('wrong'); let m = w.querySelector('.em'); if (!m) { m = document.createElement('span'); m.className = 'em'; w.append(m); } m.textContent = tx; e.focus(); e.scrollIntoView({ block: 'center' }); }
 
 /* ---------- files and printing ---------- */
-const FRAMED = window.self !== window.top || !!window.claude;
+const FRAMED = !GS && (window.self !== window.top || !!window.claude);   /* Google's own frame lets the page print and save */
 let DOWN = null, ASKAI = null;
 if (FRAMED) { window.claude?.use('downloads').then(d => { DOWN = d; if (d) document.body.classList.add('out'); }).catch(() => {}); window.claude?.use('sample').then(s => { ASKAI = s; document.body.classList.toggle('ai', !!s); }).catch(() => {}); } else document.body.classList.add('out');
 async function saveFile(name, data) {
@@ -39,11 +39,11 @@ const csv = rowsA => '\uFEFF' + rowsA.map(r => r.map(c => { let s = String(c ?? 
 
 /* ---------- photos: kept small so they fit in this browser ---------- */
 async function shrink(file, max) {
-  const bmp = await createImageBitmap(file), k = Math.min(1, (max || 560) / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  const bmp = await createImageBitmap(file), k = Math.min(1, (max || (GS ? 1100 : 560)) / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
   c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .62);
 }
 const photoIn = (id, tx) => `<label class="btn photo">${ic('camera')}<span>${tx || t('addPhoto')}</span><input type="file" accept="image/*" id="${id}" data-photo="${id}"></label>`;
-const thumbs = (list, rm) => list && list.length ? `<div class="thumbs">${list.map((p, i) => `<span><img src="${esc(p)}" alt="${t('photo')} ${i + 1}">${rm ? btn(rm, i, ic('x'), 'rm', `aria-label="${t('remove')}"`) : ''}</span>`).join('')}</div>` : '';
+const thumbs = (list, rm) => list && list.length ? `<div class="thumbs">${list.map((p, i) => `<span><img ${pic(p)} alt="${t('photo')} ${i + 1}">${rm ? btn(rm, i, ic('x'), 'rm', `aria-label="${t('remove')}"`) : ''}</span>`).join('')}</div>` : '';
 const PHOTO = {};   /* where a chosen photo goes, by input id */
 
 /* ---------- sign-in ---------- */
@@ -55,15 +55,16 @@ function loginView() {
       <p>${t('signInSub', PROPS[LX.p].full)}</p>
       ${field(t('code'), `<input id="code" type="password" inputmode="numeric" autocomplete="off" placeholder="${t('codePh')}">`)}
       ${LX.msg ? `<p class="em" role="alert">${esc(LX.msg)}</p>` : ''}
-      <button class="btn pri big" type="submit">${t('signIn')}</button>
-      <div class="ldemo"><span>${t('demoPick')}</span>${Object.entries(USERS).map(([c, u]) => btn('demo', c, `<b>${h(LEVELS[u.lv])}</b><i>${c}</i>`, 'dchip')).join('')}</div></form></div>`;
+      <button class="btn pri big" type="submit" ${LX.busy ? 'disabled' : ''}>${t(LX.busy ? 'signingIn' : 'signIn')}</button>
+      ${GS ? '' : `<div class="ldemo"><span>${t('demoPick')}</span>${Object.entries(USERS).map(([c, u]) => btn('demo', c, `<b>${h(LEVELS[u.lv])}</b><i>${c}</i>`, 'dchip')).join('')}</div>`}</form></div>`;
 }
 const langSeg = () => `<div class="seg lang" role="group" aria-label="${t('language')}">${[['lo', 'ລາວ'], ['th', 'ไทย'], ['en', 'EN']].map(([k, n]) => `<button type="button" lang="${k}" data-a="lang" data-x="${k}" aria-pressed="${k === ST.lang}">${n}</button>`).join('')}</div>`;
 A.lang = k => { ST.lang = k; saveUI(); render(); };
-A.lpick = p => { LX = { p, msg: '' }; ST.prop = p; saveUI(); render(); $('code')?.focus({ preventScroll: true }); };
+A.lpick = p => { if (LX.busy) return; LX = { p, msg: '' }; ST.prop = p; saveUI(); render(); $('code')?.focus({ preventScroll: true }); };
 A.demo = c => signIn(c);
 let fails = LS.get('fails', { n: 0, until: 0 });
 function signIn(code) {
+  if (GS && String(code).trim()) return Sync.signIn(String(code).trim());
   if (Date.now() < fails.until) { LX.msg = tr('eLocked', Math.ceil((fails.until - Date.now()) / 6e4)); return render(); }
   code = String(code).trim(); if (!code) { LX.msg = tr('eCodeEmpty'); return render(); }
   const u = Object.prototype.hasOwnProperty.call(USERS, code) ? USERS[code] : null;
@@ -71,7 +72,7 @@ function signIn(code) {
   fails = { n: 0, until: 0 }; LS.set('fails', fails);
   ST.user = { id: u.id, lv: u.lv }; ST.prop = LX.p; ST.tab = 'home'; LX.msg = ''; saveUI(); log('login'); render(); scrollTo(0, 0);
 }
-A.logout = () => { closeDlg(); LX = { p: ST.prop, msg: '' }; ST.user = null; FM = null; AU = {}; DL = {}; CH.msgs = []; Object.assign(DF, { q: '', cat: '', d: '', ph: '', type: '' }); FBN = { kind: 'bug', tx: '', ph: '' }; saveUI(); render(); };
+A.logout = () => { if (GS && Sync.tok) { const n = Sync.pending(); if (n && !Sync.sure) { Sync.sure = 1; setTimeout(() => { Sync.sure = 0; }, 6000); PK.forEach(p => Sync.flush(p)); return toast(tr('eUnsent', n), 'bad'); } Sync.forget(); } closeDlg(); LX = { p: ST.prop, msg: '' }; ST.user = null; FM = null; AU = {}; DL = {}; CH.msgs = []; Object.assign(DF, { q: '', cat: '', d: '', ph: '', type: '' }); FBN = { kind: 'bug', tx: '', ph: '' }; saveUI(); render(); };
 A.prop = p => { if (p === ST.prop || !can('area')) return; ST.prop = p; FM = null; AU = {}; closeDlg(); saveUI(); render(); scrollTo(0, 0); };
 
 /* ---------- frame ---------- */
@@ -92,7 +93,7 @@ function shell() {
     <div class="tr">${langSeg()}${btn('bell', '', ic('bell') + (nB ? `<i class="bn">${nB}</i>` : ''), 'ib bell', `aria-label="${t('alerts')}"`)}<div class="who"><b>${h(u.n)}</b><span>${h(LEVELS[u.lv])}</span></div>${btn('logout', '', ic('logout'), 'ib lo', `aria-label="${t('logout')}" title="${t('logout')}"`)}</div></div>
     <nav class="w tabs" aria-label="${t('menu')}">${tb.map(([k, i]) => `<button type="button" data-a="go" data-x="${k}" ${k === ST.tab ? 'aria-current="page"' : ''}>${ic(i)}<span>${t('tab_' + k)}</span>${b(k)}</button>`).join('')}</nav></header>
   <main id="main"></main>
-  <footer class="foot"><div class="w">${mark(ST.prop, 'fm')}<span>${esc(PROPS[ST.prop].full)}</span><span class="demo">${t('demoNote')}</span>${can('owner') ? btn('resetAsk', '', ic('history') + t('resetDemo'), 'lnk') : ''}</div></footer>
+  <footer class="foot"><div class="w">${mark(ST.prop, 'fm')}<span>${esc(PROPS[ST.prop].full)}</span>${GS ? '' : `<span class="demo">${t('demoNote')}</span>`}${!GS && can('owner') ? btn('resetAsk', '', ic('history') + t('resetDemo'), 'lnk') : ''}</div></footer>
   ${btn('chat', '', ic('message-chatbot') + `<span>${t('askDocs')}</span>`, 'fab')}
   <nav class="bot" aria-label="${t('menu')}">${phone.map(k => { const x = TABS.find(y => y[0] === k); return `<button type="button" data-a="go" data-x="${k}" ${k === ST.tab ? 'aria-current="page"' : ''}>${ic(x[1])}<span>${t('tab_' + k)}</span>${b(k)}</button>`; }).join('')}<button type="button" data-a="more" data-x="" ${phone.includes(ST.tab) ? '' : 'aria-current="page"'}>${ic('dots')}<span>${t('more')}</span></button></nav>
   <div id="off" class="off" hidden>${ic('wifi-off')}<span></span></div>`;
@@ -110,9 +111,9 @@ function render() {
 /** Redraw after a change without losing the place on the page. */
 function redraw() { const y = scrollY, id = document.activeElement?.id; render(); scrollTo(0, y); if (id && id !== 'main') $(id)?.focus({ preventScroll: true }); }
 A.go = k => { closeDlg(); FM = null; AU.form = AU.view = null; ST.tab = k; saveUI(); render(); scrollTo(0, 0); };
-function netBar() { const e = $('off'); if (!e) return; const n = db().subs.filter(s => s.q).length, off = !navigator.onLine; e.hidden = !off && !n; e.querySelector('span').textContent = off ? tr('offline', n) : tr('sending', n); }
+function netBar() { const e = $('off'); if (!e) return; const n = GS ? Sync.pending() : db().subs.filter(s => s.q).length, off = !navigator.onLine || GS && Sync.down; e.hidden = !off && !n; e.querySelector('span').textContent = off ? tr('offline', n) : tr('sending', n); }
 addEventListener('offline', netBar);
-addEventListener('online', () => { if (!ST.user) return; let n = 0; PK.forEach(p => { db(p).subs.forEach(s => { if (s.q) { s.q = 0; n++; } }); commit(p); }); netBar(); if (n) toast(tr('sentBack', n), 'ok'); });
+addEventListener('online', () => { if (!ST.user || GS) return; let n = 0; PK.forEach(p => { db(p).subs.forEach(s => { if (s.q) { s.q = 0; n++; } }); commit(p); }); netBar(); if (n) toast(tr('sentBack', n), 'ok'); });
 A.resetAsk = () => dlg(t('resetDemo'), `<p>${t('resetAsk')}</p>`, btn('close', '', t('cancel')) + btn('reset', '', t('resetDemo'), 'btn dan'));
 A.reset = () => { PK.forEach(p => { LS.set('db_' + p); delete DBS[p]; }); closeDlg(); FM = null; AU = {}; render(); toast(tr('resetDone'), 'ok'); };
 
@@ -143,7 +144,7 @@ A.laneAll = k => { HX.all[k] = !HX.all[k]; redraw(); };
 A.dept = d => { CKD = d; A.go('checks'); };
 
 VIEW.home = () => {
-  const p = ST.prop, D = db(p), d = today(), sc = dayScore(p, d), l = lanes(p), hr = new Date().getHours();
+  const p = ST.prop, D = db(p), d = today(), sc = dayScore(p, d), l = lanes(p), hr = clock().getHours();
   const hot = [...l.bad, ...l.soon, ...l.follow].slice(0, 3);
   const nts = D.notices.filter(n => n.from <= d && n.to >= d).sort((a, b) => (b.pin || 0) - (a.pin || 0)), ho = D.hand.filter(x => minsSince(x.at) < 2160).slice(-4).reverse();
   const y = addD(d, -1), ys = dayScore(p, y), yl = D.subs.filter(s => s.d === y && s.f === 'sto_count')[0], loss = yl ? Object.entries(yl.data.k).filter(([, v]) => num(v.loss) > 0) : [], mo = d.slice(0, 7), au = D.audits.filter(a => a.d.slice(0, 7) === mo), ppl = new Set(au.map(a => a.staff)).size;
@@ -160,10 +161,10 @@ VIEW.home = () => {
   <div class="lanes">${lane('bad', 'bad')}${lane('soon', 'soon')}${lane('follow', 'fol')}</div>
   <h2 class="sh">${t('byDept')}</h2>
   <div class="deps">${DKEYS[p].map(k => { const s = dayScore(p, d, k), nb = l.bad.filter(x => x.d === k).length, nx = FKEYS[p].filter(f => FORMS[f].d === k).map(f => [f, state(p, f, d)]).find(([, x]) => !DONE[x.s]); return `<button type="button" class="dep ${nb ? 'bad' : s.done === s.all ? 'ok' : ''}" data-a="dept" data-x="${k}"><span class="di">${ic(DEPT[k][0])}</span><b>${esc(dn(k))}</b><span class="dc num">${s.done}/${s.all}</span><span class="bar"><i style="width:${s.pct}%"></i></span><small>${nb ? `<em>${t('urgentN', nb)}</em> · ` : ''}${nx ? h(FORMS[nx[0]].n) + ' ' + FORMS[nx[0]].due : t('deptDone')}</small><small>${t('onShiftN', onShift(p, k).length)}</small></button>`; }).join('')}</div>
-  ${can('area') ? `<h2 class="sh">${t('compare')}</h2><div class="cmp">${PK.map(q => { const s = dayScore(q, d), m = lanes(q), w = lastDays(8).slice(0, 7).map(x => dayScore(q, x).pct), av = Math.round(w.reduce((a, b) => a + b, 0) / 7); return `<button type="button" class="cp" data-p="${q}" data-a="prop" data-x="${q}">${mark(q, 'cm')}<span><b>${esc(PROPS[q].full)}</b><small>${q === p ? t('viewing') : t('switchTo')}</small></span><dl><div><dt>${t('kToday')}</dt><dd>${s.done}/${s.all}</dd></div><div><dt>${t('kWeek')}</dt><dd>${av}%</dd></div><div><dt>${t('lane_bad')}</dt><dd>${m.bad.length}</dd></div><div><dt>${t('openRepairs')}</dt><dd>${db(q).repairs.filter(x => x.st !== 'done').length}</dd></div></dl></button>`; }).join('')}</div>` : ''}
+  ${can('area') ? `<h2 class="sh">${t('compare')}</h2><div class="cmp">${PK.map(q => { const s = dayScore(q, d), m = lanes(q), w = lastDays(8).slice(0, 7).map(x => dayScore(q, x)).filter(x => x.all).map(x => x.pct), av = w.length ? Math.round(w.reduce((a, b) => a + b, 0) / w.length) + '%' : '–'; return `<button type="button" class="cp" data-p="${q}" data-a="prop" data-x="${q}">${mark(q, 'cm')}<span><b>${esc(PROPS[q].full)}</b><small>${q === p ? t('viewing') : t('switchTo')}</small></span><dl><div><dt>${t('kToday')}</dt><dd>${s.done}/${s.all}</dd></div><div><dt>${t('kWeek')}</dt><dd>${av}</dd></div><div><dt>${t('lane_bad')}</dt><dd>${m.bad.length}</dd></div><div><dt>${t('openRepairs')}</dt><dd>${db(q).repairs.filter(x => x.st !== 'done').length}</dd></div></dl></button>`; }).join('')}</div>` : ''}
   <div class="info">
     <section class="card"><h2>${t('closing')}</h2>${closing.map(k => { const s = state(p, k, d); return `<button type="button" class="rw" data-a="form" data-x="${k}"><span>${h(FORMS[k].n)}</span><small class="num">${FORMS[k].due}</small>${stPill(s.s)}</button>`; }).join('')}</section>
-    <section class="card"><h2>${t('recap')} <small>${fds(y)}</small></h2><ul class="pl"><li>${t('recChecks', ys.done, ys.all)}</li><li>${t('recLate', ys.late, ys.over)}</li><li>${loss.length ? t('recLoss', loss.length) + ' · ' + money(loss.reduce((a, [k, v]) => a + num(v.loss) * STOCK.find(i => i.k === k).price, 0)) + ' ' + t('kip') : t('recNoLoss')}</li><li>${t('recAlerts', D.alerts.filter(a => a.d === y).length)}</li></ul></section>
+    <section class="card"><h2>${t('recap')} <small>${fds(y)}</small></h2><ul class="pl"><li>${t('recChecks', ys.done, ys.all)}</li><li>${t('recLate', ys.late, ys.over)}</li><li>${loss.length ? t('recLoss', loss.length) + ' · ' + money(loss.reduce((a, [k, v]) => a + num(v.loss) * stockBy(k).price, 0)) + ' ' + t('kip') : t('recNoLoss')}</li><li>${t('recAlerts', D.alerts.filter(a => a.d === y).length)}</li></ul></section>
     <section class="card"><h2>${t('sopMonth')}</h2><p class="bignum num">${ppl}<small>/${STAFF[p].length} ${t('people')}</small></p><p class="mut">${t('sopFailN', au.filter(a => grade(a).g === 'fail').length)}</p>${btn('go', 'sop', t('tab_sop') + ic('chevron-right'), 'lnk')}</section>
     <section class="card"><h2>${t('teamToday')}</h2><p class="bignum num">${sh.length}<small> ${t('people')}</small></p><p class="mut">${sh.slice(0, 8).map(s => h(s.n)).join(' · ')}${sh.length > 8 ? ' …' : ''}</p>${btn('go', 'staff', t('tab_staff') + ic('chevron-right'), 'lnk')}</section>
   </div>
@@ -174,7 +175,7 @@ A.feedAll = () => { HX.feed = !HX.feed; redraw(); };
 /** Two weeks of completion by department. */
 function heat(p) {
   const ds = lastDays(14);
-  return `<section class="card"><h2>${t('heat')}</h2><div class="scroll"><table class="heat"><thead><tr><th class="name">${t('dept')}</th>${ds.map(x => `<th class="num">${+x.slice(8)}</th>`).join('')}</tr></thead><tbody>${DKEYS[p].map(k => `<tr><th class="name" scope="row">${esc(dn(k))}</th>${ds.map(x => { const s = dayScore(p, x, k), tdy = x === today(); return `<td><i class="h${tdy ? 't' : Math.min(4, Math.floor(s.pct / 25))}" title="${esc(dn(k))} · ${fds(x)} · ${s.done}/${s.all}">${tdy ? s.done : s.pct === 100 ? '' : s.pct}</i></td>`; }).join('')}</tr>`).join('')}</tbody></table></div><p class="mut">${t('heatNote')}</p></section>`;
+  return `<section class="card"><h2>${t('heat')}</h2><div class="scroll"><table class="heat"><thead><tr><th class="name">${t('dept')}</th>${ds.map(x => `<th class="num">${+x.slice(8)}</th>`).join('')}</tr></thead><tbody>${DKEYS[p].map(k => `<tr><th class="name" scope="row">${esc(dn(k))}</th>${ds.map(x => { const s = dayScore(p, x, k), tdy = x === today(); return `<td><i class="h${tdy || !s.all ? 't' : Math.min(4, Math.floor(s.pct / 25))}" title="${esc(dn(k))} · ${fds(x)} · ${s.done}/${s.all}">${tdy ? s.done : !s.all || s.pct === 100 ? '' : s.pct}</i></td>`; }).join('')}</tr>`).join('')}</tbody></table></div><p class="mut">${t('heatNote')}</p></section>`;
 }
 
 /* ---------- one listener for the whole page ---------- */
