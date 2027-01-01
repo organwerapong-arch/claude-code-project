@@ -94,7 +94,7 @@ A.chatAI = async i => { const m = CH.msgs[+i]; if (!ASKAI || CH.busy) return; CH
 let WK = 0; const SHC = ['M', 'A', 'N', 'O', 'L'];
 VIEW.staff = () => {
   const p = ST.prop, D = db(p), st = addD(today(), -((dparse(today()).getDay() + 6) % 7) + WK * 7), ds = Array.from({ length: 7 }, (_x, i) => addD(st, i)), ed = can('mgr'), unp = ds.filter(d => d >= today() && !D.pub[d]);
-  return `<div class="w pg"><div class="ph"><h1>${t('tab_staff')}</h1><div class="acts">${btn('wk', -1, ic('arrow-left'), 'ib', `aria-label="${t('prevWk')}" ${WK <= -1 ? 'disabled' : ''}`)}<b class="num">${fds(ds[0])} – ${fds(ds[6])}</b>${btn('wk', 1, ic('arrow-right'), 'ib', `aria-label="${t('nextWk')}" ${WK >= 1 ? 'disabled' : ''}`)}${btn('schPrint', st, ic('printer') + t('print'), 'btn outb')}</div></div>
+  return `<div class="w pg"><div class="ph"><h1>${t('tab_staff')}</h1><div class="acts">${btn('wk', -1, ic('arrow-left'), 'ib', `aria-label="${t('prevWk')}" ${WK <= -1 ? 'disabled' : ''}`)}<b class="num">${fds(ds[0])} – ${fds(ds[6])}</b>${btn('wk', 1, ic('arrow-right'), 'ib', `aria-label="${t('nextWk')}" ${WK >= 1 ? 'disabled' : ''}`)}${btn('schPic', st, ic('camera') + t('mkPic'), 'btn')}${btn('schPrint', st, ic('printer') + t('print'), 'btn outb')}</div></div>
   ${unp.length ? `<p class="tip">${ic('calendar-week')}<span>${t('unpub', unp.map(fds).join(', '))}</span>${ed ? btn('pub', unp.join(','), t('publish'), 'btn pri') : ''}</p>` : `<p class="tip">${ic('circle-check')}<span>${t('pubAll')}</span></p>`}
   <p class="key">${SHC.map(k => `<span><i class="sh s${k}">${t('shs_' + k)}</i>${t('sh_' + k)}</span>`).join('')}</p>${ed ? `<p class="mut">${t('schedHow')}</p>` : ''}
   <section class="card np"><div class="scroll"><table class="sch"><thead><tr><th class="name">${t('name')}</th>${ds.map(d => `<th class="${d === today() ? 'now' : ''}">${h(DOW[dparse(d).getDay()])}<small>${+d.slice(8)}</small></th>`).join('')}</tr></thead>${DKEYS[p].map(k => `<tbody><tr class="dh2"><th class="name" colspan="8">${esc(dn(k))}</th></tr>${STAFF[p].filter(s => s.d === k).map(s => `<tr><th class="name" scope="row">${h(s.n)}<small>${h(s.head ? HEAD : POS[s.d])}</small></th>${ds.map(d => { const v = (D.sched[d] || {})[s.id] || 'O', tx = `<i class="sh s${v}">${t('shs_' + v)}</i>`; return `<td class="${d === today() ? 'now' : ''}">${ed && d >= today() ? btn('sch', d + '|' + s.id, tx, 'shb', `aria-label="${h(s.n)} ${fds(d)} ${t('sh_' + v)}"`) : tx}</td>`; }).join('')}</tr>`).join('')}</tbody>`).join('')}<tfoot><tr><th class="name">${t('onDuty')}</th>${ds.map(d => `<td class="num">${STAFF[p].filter(s => 'MAN'.includes((D.sched[d] || {})[s.id] || 'O')).length}</td>`).join('')}</tr></tfoot></table></div></section></div>`;
@@ -103,6 +103,50 @@ A.wk = n => { WK = Math.max(-1, Math.min(1, WK + +n)); redraw(); };
 A.sch = x => { const [d, id] = x.split('|'), D = db(); D.sched[d] ??= {}; D.sched[d][id] = SHC[(SHC.indexOf(D.sched[d][id] || 'O') + 1) % 5]; if (D.pub[d] && d > today()) delete D.pub[d]; commit(); redraw(); document.querySelector(`[data-a="sch"][data-x="${x}"]`)?.focus({ preventScroll: true }); };
 A.pub = x => { x.split(',').forEach(d => { db().pub[d] = stamp(); }); commit(); redraw(); toast(tr('pubOk'), 'ok'); };
 A.schPrint = st => { const p = ST.prop, D = db(p), ds = Array.from({ length: 7 }, (_x, i) => addD(st, i)); printOut(t('tab_staff'), `<table><tr><th>${t('name')}</th><th>${t('dept')}</th>${ds.map(d => `<th>${h(DOW[dparse(d).getDay()])} ${fds(d)}</th>`).join('')}</tr>${STAFF[p].map(s => `<tr><td>${h(s.n)}</td><td>${esc(dn(s.d))}</td>${ds.map(d => `<td>${t('sh_' + ((D.sched[d] || {})[s.id] || 'O'))}</td>`).join('')}</tr>`).join('')}</table>`, 1); };
+
+/* ---------- the week as one picture, for a chat group ---------- */
+const PICC = { davoni: { top: '#0F1E38', on: '#F6EFDF', acc: '#D9B77A', band: '#EAE1CF', line: '#DDD2BD', ink: '#14223B', mut: '#5A6273', bg: '#FFFDF9' }, namkhan: { top: '#1F3B2C', on: '#FBF6DF', acc: '#F2C84B', band: '#D3E8E0', line: '#C1DAD0', ink: '#17301F', mut: '#4F665A', bg: '#FFFFFB' } };
+const SHP = { M: ['#F6D98F', '#4a3300'], A: ['#BFD9E8', '#133a50'], N: ['#2A3350', '#fff'], L: ['#F8DDD6', '#8A2414'] };
+/** Draws the week that starts on `st` and returns the canvas. Staff with no shift read as off, but a day nobody has filled in stays a dash. */
+async function schDraw(st, draft) {
+  const p = ST.prop, D = db(p), C = PICC[p], ds = Array.from({ length: 7 }, (_x, i) => addD(st, i)), G = DKEYS[p].map(k => [k, STAFF[p].filter(s => s.d === k)]).filter(g => g[1].length);
+  const set = ds.map(d => STAFF[p].some(s => 'MANL'.includes((D.sched[d] || {})[s.id] || 'O'))), W = 1000, X = 286, CW = (W - X - 14) / 7, TOP = 132, HR = 58, DR = 38, SR = 54, FR = 64;
+  const H = TOP + HR + G.reduce((n, g) => n + DR + g[1].length * SR, 0) + FR, k = Math.min(2, Math.sqrt(12e6 / (W * H))), c = document.createElement('canvas'), g = c.getContext('2d');
+  const face = "'Noto Sans Thai','Noto Sans Lao',Tahoma,sans-serif", seen = [tr('tab_staff'), ...SHC.map(x => tr('sh_' + x)), ...G.flatMap(q => [dn(q[0]), ...q[1].map(s => L(s.n))])].join('');
+  await Promise.race([Promise.all([500, 700].map(w => document.fonts.load(`${w} 20px ${face}`, seen))).catch(() => {}), new Promise(r => setTimeout(r, 4000))]);
+  const art = new Image(); art.src = 'data:image/svg+xml,' + encodeURIComponent(logo(p).replace('<svg ', '<svg xmlns="http:/' + '/www.w3.org/2000/svg" width="480" height="' + (p === 'davoni' ? 484 : 275) + '" color="' + C.acc + '" ').replace(/var\([^,]+,([^)]+)\)/g, '$1')); await art.decode().catch(() => {});
+  c.width = Math.round(W * k); c.height = Math.round(H * k); g.scale(k, k); g.textBaseline = 'middle';
+  const box = (x, y, w, h2, f) => { g.fillStyle = f; g.fillRect(x, y, w, h2); };
+  /* One line of text, made smaller until it fits. */
+  const tx = (s, x, y, z, f, w, max, al) => { g.fillStyle = f; g.textAlign = al || 'left'; do g.font = `${w} ${z}px ${face}`; while (g.measureText(s).width > max && --z > 11); g.fillText(s, x, y, max); };
+  box(0, 0, W, H, C.bg); box(0, 0, W, TOP, C.top); const lw = p === 'davoni' ? 107 : 187; if (art.naturalWidth) g.drawImage(art, 22, 12, lw, 108);
+  const tl = lw + 48; tx(tr('tab_staff') + ' ' + fds(ds[0]) + ' – ' + fd(ds[6]), tl, 50, 33, C.on, 700, W - tl - (draft ? 170 : 24)); tx(PROPS[p].full, tl, 91, 21, C.acc, 500, W - tl - 24);
+  if (draft) { box(W - 146, 30, 122, 42, '#A8321F'); tx(tr('picTag'), W - 85, 51, 22, '#fff', 700, 110, 'center'); }
+  let y = TOP; box(0, y, W, HR, C.band); tx(tr('name'), 22, y + HR / 2, 19, C.ink, 700, X - 30);
+  ds.forEach((d, i) => { const x = X + i * CW + CW / 2; tx(L(DOW[dparse(d).getDay()]), x, y + 19, 17, C.mut, 700, CW - 8, 'center'); tx(fds(d), x, y + 41, 19, C.ink, 700, CW - 8, 'center'); }); y += HR;
+  G.forEach(([dk, l]) => {
+    tx(dn(dk), 22, y + DR / 2 + 3, 18, C.mut, 700, W - 44); y += DR;
+    l.forEach(s => {
+      box(14, y, W - 28, 1, C.line); tx(L(s.n), 22, y + SR / 2 - (s.head ? 8 : 0), 20, C.ink, 500, X - 34); if (s.head) tx(L(HEAD), 22, y + SR / 2 + 14, 14, C.mut, 500, X - 34);
+      ds.forEach((d, i) => { const v = (D.sched[d] || {})[s.id] || 'O', q = SHP[v], x = X + i * CW; if (q) box(x + 4, y + 7, CW - 8, SR - 14, q[0]); tx(q || set[i] ? tr('sh_' + v) : '–', x + CW / 2, y + SR / 2 + 1, 18, q ? q[1] : C.mut, q ? 700 : 500, CW - 14, 'center'); });
+      y += SR;
+    });
+  });
+  box(0, y, W, 2, C.acc); tx(tr('updAt', fd(today()) + ' ' + nowHM()) + ' · ' + nm(ST.user.id), 22, y + FR / 2, 17, C.mut, 500, W - 44);
+  return c;
+}
+let PIC = null;
+A.schPic = async st => {
+  const p = ST.prop, D = db(p), ds = Array.from({ length: 7 }, (_x, i) => addD(st, i)), unp = ds.filter(d => d >= today() && !D.pub[d]);
+  if (!ds.some(d => STAFF[p].some(s => 'MANL'.includes((D.sched[d] || {})[s.id] || 'O')))) return toast(tr('picNone'), 'bad');
+  try {
+    const c = await schDraw(st, unp.length), blob = await new Promise(r => c.toBlob(r, 'image/png')); PIC = new File([blob], `schedule-${p}-${st}.png`, { type: 'image/png' });
+    const can1 = navigator.canShare && navigator.canShare({ files: [PIC] });
+    dlg(t('picT'), `${unp.length ? `<p class="tip bad">${ic('alert-triangle')}<span>${t('picDraft', unp.map(fds).join(', '))}</span></p>` : ''}<p>${t(can1 ? 'picHow' : 'picHow2')}</p><img class="pic" src="${c.toDataURL('image/png')}" alt="${t('tab_staff')} ${fds(ds[0])} – ${fd(ds[6])}">`, btn('picSave', '', ic('download') + t('picSave'), 'btn outb') + (can1 ? btn('picShare', '', ic('send') + t('picShare'), 'btn pri') : ''), 'wide');
+  } catch (e) { toast(tr('picErr'), 'bad'); }
+};
+A.picSave = () => saveFile(PIC.name, PIC);
+A.picShare = async () => { try { await navigator.share({ files: [PIC] }); } catch (e) { if (e.name !== 'AbortError') toast(tr('picNoShare'), 'bad'); } };
 
 /* ================= app reports ================= */
 let FBN = { kind: 'bug', tx: '', ph: '' };
