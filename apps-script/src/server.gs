@@ -35,7 +35,7 @@ const LEVEL_TO_WRITE = { notices: 2, sched: 2, pub: 2, rev: 2, docs: 4 };
 /* ================= the page ================= */
 function doGet() {
   if (!props_().getProperty('SHEET_ID')) setup();
-  return HtmlService.createHtmlOutput(PAGE).setTitle(APP_NAME).addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  return HtmlService.createHtmlOutput(page_()).setTitle(APP_NAME).addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 /* ================= first run ================= */
@@ -45,7 +45,7 @@ function setup() {
   try {
     const P = props_(); let id = P.getProperty('SHEET_ID');
     if (!id) {
-      const dir = DriveApp.createFolder(APP_NAME), pics = dir.createFolder('รูปถ่าย'), ss = SpreadsheetApp.create(APP_NAME + ' (ข้อมูล)');
+      const had = P.getProperty('APP_DIR'), dir = had ? DriveApp.getFolderById(had) : DriveApp.createFolder(APP_NAME), pics = dir.createFolder('รูปถ่าย'), ss = SpreadsheetApp.create(APP_NAME + ' (ข้อมูล)');
       id = ss.getId(); DriveApp.getFileById(id).moveTo(dir); ss.setSpreadsheetTimeZone(TZ);
       const ids = build_(ss);
       P.setProperties({ TABS: JSON.stringify(ids), PHOTO_DIR: pics.getId(), SECRET: Utilities.getUuid() + Utilities.getUuid(), START: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') });

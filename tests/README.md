@@ -17,6 +17,8 @@ services in `gas.js`, so they do not prove that the real service behaves the sam
 
     node apps-script/build.js
     node tests/t_server.js          # codes, rights, merging, pictures, archive
+    node tests/t_short.js           # the short version for phones
+    GS=Short.gs node tests/t_gs.js  # GS=Short.gs runs t_server or t_gs on the short version
     node tests/t_install.js         # the installer, with a stand-in for Google's clasp tool
     node tests/t_gs.js              # several devices at once, lost connection, signatures
 

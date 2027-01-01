@@ -2,7 +2,8 @@
    cells over 50,000 characters, text that would turn into a formula. Runs apps-script/Code.gs and serves the page inside it. */
 const fs = require('fs'), path = require('path'), vm = require('vm'), http = require('http'), crypto = require('crypto');
 const dir = path.join(__dirname, '..', 'apps-script'), HEAD = ['doGet', 'setup', 'apiLogin', 'apiLoad', 'apiSync', 'apiPhoto'];
-exports.world = () => {
+/** `script` is Code.gs or Short.gs; the short one may fetch only from our own parts folder. */
+exports.world = (script = process.env.GS || 'Code.gs') => {
   let seq = 0; const W = { props: {}, cache: {}, files: {}, folders: {}, books: {}, logs: [], calls: 0, reads: 0, locked: 0 };
   class Range {
     constructor(sh, r, c, n, m) { if (!(r >= 1 && c >= 1 && n >= 1 && m >= 1) || r + n - 1 > sh.max || c + m - 1 > sh.maxC) throw new Error(`Range outside the sheet: ${sh.name} ${r},${c},${n},${m} max ${sh.max}`); Object.assign(this, { sh, r, c, n, m }); }
@@ -24,23 +25,24 @@ exports.world = () => {
     protect() { const p = { setDescription: () => p, setWarningOnly: () => p }; return p; }
   }
   class Book { constructor(name) { this.name = name; this.id = 'book' + ++seq + 'xxxxxxxxxx'; this.sheets = [new Sheet('Sheet1')]; W.books[this.id] = this; } getId() { return this.id; } setSpreadsheetTimeZone() {} getSheets() { return this.sheets; } getSheetByName(n) { return this.sheets.find(s => s.name === n) || null; } insertSheet(n) { if (this.getSheetByName(n)) throw new Error('Name taken'); const s = new Sheet(n); this.sheets.push(s); return s; } }
-  class Blob { constructor(b, t, n) { this.b = Buffer.from(b); this.t = t; this.n = n; } getBytes() { return [...this.b]; } getContentType() { return this.t; } }
+  class Blob { constructor(b, t, n) { this.b = Buffer.from(b); this.t = t; this.n = n; } getBytes() { return [...this.b]; } getDataAsString() { return this.b.toString('utf8'); } getContentType() { return this.t; } }
   const file = (blob, parent) => { const id = 'file' + ++seq + 'yyyyyyyyyyyy', f = { getId: () => id, getBlob: () => blob, parent, moveTo: d => { f.parent = d; }, getParents: () => { let n = f.parent ? 1 : 0; return { hasNext: () => n-- > 0, next: () => f.parent }; } }; W.files[id] = f; return f; };
-  const folder = (name) => { const id = 'dir' + ++seq + 'zzzzzzzzzzzz', d = { getId: () => id, name, createFolder: folder, createFile: b => file(b, d) }; W.folders[id] = d; return d; };
+  const folder = (name) => { const id = 'dir' + ++seq + 'zzzzzzzzzzzz', d = { getId: () => id, name, createFolder: folder, createFile: (b, s) => file(typeof b === 'string' ? new Blob(Buffer.from(s, 'utf8'), 'text/plain', b) : b, d) }; W.folders[id] = d; return d; };
   W.addFile = blob => file(blob, folder('other')).getId(); W.Blob = Blob;
   const pad = n => String(n).padStart(2, '0'), v = () => { const o = { requireValueInList: l => { if (!l.length) throw new Error('Empty list'); return o; }, requireFormulaSatisfied: () => o, setAllowInvalid: () => o, setHelpText: () => o, build: () => ({}) }; return o; };
   const lock = { waitLock() { W.locked++; }, tryLock: () => true, releaseLock() {} };
   const ctx = vm.createContext({
     console: { log: x => W.logs.push(x), error: x => W.logs.push('ERROR ' + x) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (W.propReads = (W.propReads || 0) + 1, k in W.props) ? W.props[k] : null, setProperty: (k, x) => { W.props[k] = String(x); }, setProperties: o => Object.keys(o).forEach(k => { W.props[k] = String(o[k]); }) }) },
-    CacheService: { getScriptCache: () => ({ get: k => W.cache[k] ?? null, put: (k, x) => { if (typeof x !== 'string' || x.length > 1e5) throw new Error('Cache value'); W.cache[k] = x; }, remove: k => { delete W.cache[k]; } }) },
+    CacheService: { getScriptCache: () => ({ get: k => W.cache[k] ?? null, put: (k, x) => { if (typeof x !== 'string' || Buffer.byteLength(x) > 1e5) throw new Error('Cache value'); W.cache[k] = x; }, remove: k => { delete W.cache[k]; } }) },
     LockService: { getScriptLock: () => lock },
-    Utilities: { Charset: { UTF_8: 'utf8' }, getUuid: () => crypto.randomUUID(), base64Encode: b => Buffer.from(b).toString('base64'), base64Decode: s => [...Buffer.from(s, 'base64')], base64EncodeWebSafe: b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'), computeHmacSha256Signature: (x, k) => [...crypto.createHmac('sha256', k).update(x).digest()], newBlob: (b, t, n) => new Blob(b, t, n), formatDate: (d, tz, f) => { if (tz !== 'Asia/Vientiane') throw new Error('Zone'); const x = new Date(d.getTime() + 7 * 36e5); return f.replace('yyyy', x.getUTCFullYear()).replace('MM', pad(x.getUTCMonth() + 1)).replace('dd', pad(x.getUTCDate())).replace('HH', pad(x.getUTCHours())).replace('mm', pad(x.getUTCMinutes())).replace('ss', pad(x.getUTCSeconds())); } },
+    UrlFetchApp: { fetch: u => { W.fetched = (W.fetched || 0) + 1; const m = /^https:\/\/raw\.githubusercontent\.com\/organwerapong-arch\/claude-code-project\/main\/apps-script\/parts\/([\w-]+\.txt)$/.exec(u); if (!m || W.offline) throw new Error('Cannot fetch ' + u); const s = fs.readFileSync(path.join(dir, 'parts', m[1]), 'utf8'); return { getContentText: () => W.tamper ? s + ' ' : s }; } },
+    Utilities: { Charset: { UTF_8: 'utf8' }, DigestAlgorithm: { SHA_256: 'sha256' }, computeDigest: (a, s) => [...crypto.createHash(a).update(s, 'utf8').digest()], getUuid: () => crypto.randomUUID(), base64Encode: b => Buffer.from(b).toString('base64'), base64Decode: s => [...Buffer.from(s, 'base64')], base64EncodeWebSafe: b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'), computeHmacSha256Signature: (x, k) => [...crypto.createHmac('sha256', k).update(x).digest()], newBlob: (b, t, n) => new Blob(b, t, n), formatDate: (d, tz, f) => { if (tz !== 'Asia/Vientiane') throw new Error('Zone'); const x = new Date(d.getTime() + 7 * 36e5); return f.replace('yyyy', x.getUTCFullYear()).replace('MM', pad(x.getUTCMonth() + 1)).replace('dd', pad(x.getUTCDate())).replace('HH', pad(x.getUTCHours())).replace('mm', pad(x.getUTCMinutes())).replace('ss', pad(x.getUTCSeconds())); } },
     DriveApp: { createFolder: folder, getFolderById: id => W.folders[id], getFileById: id => { if (W.books[id]) return { moveTo() {} }; if (!W.files[id]) throw new Error('No such file'); return W.files[id]; } },
     SpreadsheetApp: { WrapStrategy: { CLIP: 1 }, create: n => new Book(n), openById: id => { if (!W.books[id]) throw new Error('No such book'); return W.books[id]; }, flush() {}, newDataValidation: v },
     HtmlService: { createHtmlOutput: html => { const o = { html, setTitle: () => o, addMetaTag: (k, x) => { o.meta = `<meta name="${k}" content="${x}">`; return o; } }; return o; } },
   });
-  vm.runInContext(fs.readFileSync(path.join(dir, 'Code.gs'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(path.join(dir, script), 'utf8'), ctx);
   W.run = (fn, text) => { if (!HEAD.includes(fn)) throw new Error('Not callable: ' + fn); W.calls++; return ctx[fn](text); };
   W.api = (fn, q) => JSON.parse(W.run(fn, JSON.stringify(q)));
   W.sheet = n => Object.values(W.books)[0].getSheetByName(n);

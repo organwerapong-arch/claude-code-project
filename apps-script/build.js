@@ -1,5 +1,8 @@
 /* Makes the one file that is pasted into the Google Apps Script editor, from the same source as the plain page:
      apps-script/Code.gs = src/server.gs + js/merge.js + the starting lists + the whole page as text
+   and a short version for a phone, where pasting a long file is hard:
+     apps-script/Short.gs fetches the same code from apps-script/parts once and keeps it in Drive. The parts are named
+     after their fingerprint, and Short.gs runs nothing else. Keep old parts: installed copies may still ask for them.
    Run: node apps-script/build.js */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(root, f), 'utf8');
@@ -38,9 +41,13 @@ page = page.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_m, f) => '
 const js = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('');
 if (/(src|href)="(css|js)\//.test(page)) throw new Error('A file was not put inside the page');
 if (js.includes('//') || /<\/?script/i.test(js)) throw new Error('Script text contains // or a script tag');
-const all = code + '\n/* The page, one string for each line. */\nconst PAGE = [\n' + page.split('\n').map(x => JSON.stringify(x)).join(',\n') + '\n].join("\\n");\n';
+const all = code + '\n/* The page, one string for each line. */\nconst PAGE = [\n' + page.split('\n').map(x => JSON.stringify(x)).join(',\n') + '\n].join("\\n");\nconst page_ = () => PAGE;\n';
 if (vm.runInNewContext(all + ';PAGE', {}) !== page) throw new Error('The page did not survive packing');
 fs.writeFileSync(path.join(__dirname, 'Code.gs'), all);
 /* Project settings. The web app runs as the owner, and visitors need no Google account because the app checks its own codes. */
 fs.writeFileSync(path.join(__dirname, 'appsscript.json'), JSON.stringify({ timeZone: 'Asia/Vientiane', runtimeVersion: 'V8', exceptionLogging: 'STACKDRIVER', oauthScopes: ['https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/drive'], webapp: { executeAs: 'USER_DEPLOYING', access: 'ANYONE_ANONYMOUS' } }, null, 2) + '\n');
+const sum = s => require('crypto').createHash('sha256').update(s, 'utf8').digest('base64').replace(/\+/g, '-').replace(/\//g, '_'), parts = path.join(__dirname, 'parts'), P = { server: code, page };
+fs.mkdirSync(parts, { recursive: true }); Object.keys(P).forEach(k => fs.writeFileSync(path.join(parts, sum(P[k]).slice(0, 16) + '.txt'), P[k]));
+const short = read('apps-script/src/short.gs').replace(/SUM_(\w+)/g, (_m, k) => sum(P[k])); fs.writeFileSync(path.join(__dirname, 'Short.gs'), short);
+console.log('Short.gs', Buffer.byteLength(short), 'bytes');
 console.log('Code.gs', Buffer.byteLength(all), 'bytes');

@@ -1,0 +1,7 @@
+/* The short version: where its code comes from, and what it refuses to run. */
+const { world } = require('./gas'); let n = 0, f = 0; const ok = (c, m) => { n++; if (!c) { f++; console.log('FAIL', m); } }, fails = g => { try { g(); return ''; } catch (e) { return e.message; } };
+let W = world('Short.gs'); W.tamper = 1; ok(/not the expected/.test(fails(() => W.run('setup'))) && !Object.keys(W.books).length, 'changed code is refused before anything is made'); W = world('Short.gs'); W.offline = 1; ok(/Cannot fetch/.test(fails(() => W.run('setup'))), 'no connection'); W.offline = 0;
+W.run('setup'); const home = Object.values(W.folders).filter(d => d.name === 'Davoni & Namkhan Workspace'); ok(home.length === 1 && Object.keys(W.books).length === 1, 'one folder, one Sheet'); const page = W.run('doGet'); ok(/<div id="root">/.test(page.html) && page.html.length > 3e5, 'the page opens'); ok(W.fetched === 3, 'each part fetched once ' + W.fetched);
+W.offline = 1; W.cache = {}; ok(W.run('doGet').html === page.html && W.api('apiLogin', { code: W.code('เจ้าของ', 'ทั้งสองแห่ง'), p: 'namkhan', dev: 'd' }).t, 'works later without GitHub, for example once the repository is private');
+W.cache = {}; const id = Object.entries(W.props).find(([k]) => k.startsWith('part_'))[1]; W.files[id].getBlob().b = Buffer.from('throw 1'); ok(/Cannot fetch/.test(fails(() => W.run('doGet'))), 'an edited copy in Drive is not run'); W.offline = 0; ok(W.run('doGet').html === page.html, 'and is fetched again');
+console.log('short', n + ' checks, ' + f + ' failed');
