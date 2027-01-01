@@ -26,11 +26,13 @@ const TABS = {
   rooms: { name: 'ห้องพัก', cols: ['room', 'place', 'on'], head: ['เลขห้อง', 'สถานที่', 'สถานะ'] },
 };
 const DATA_HEAD = ['key', 'rev', 'ข้อมูล (ห้ามแก้)', 'วันที่', 'ประเภท', 'ผู้บันทึก', 'สถานะ', 'แก้ไขล่าสุด', 'แก้ไขโดย', 'ลบแล้ว'];
-const KIND_TH = { subs: 'แบบตรวจ', alerts: 'ค่าผิดปกติ', repairs: 'แจ้งซ่อม', hand: 'ส่งต่อกะ', notices: 'ประกาศ', audits: 'ประเมิน SOP', reqs: 'เบิกของ', fb: 'แจ้งปัญหาแอป', log: 'การใช้งาน', stock: 'ยอดสต๊อก', ordered: 'สั่งซื้อแล้ว', sched: 'ตารางกะ', pub: 'ประกาศตารางกะ', docs: 'ตั้งค่าเอกสาร', rev: 'ตรวจห้องน้ำแล้ว' };
+const KIND_TH = { subs: 'แบบตรวจ', alerts: 'ค่าผิดปกติ', repairs: 'แจ้งซ่อม', hand: 'ส่งต่อกะ', notices: 'ประกาศ', audits: 'ประเมิน SOP', reqs: 'เบิกของ', fb: 'แจ้งปัญหาแอป', log: 'การใช้งาน', stock: 'ยอดสต๊อก', ordered: 'สั่งซื้อแล้ว', sched: 'ตารางกะ', pub: 'อนุมัติตารางกะ', appr: 'ขออนุมัติตารางกะ', docs: 'ตั้งค่าเอกสาร', rev: 'ตรวจห้องน้ำแล้ว',
+  set: 'ตั้งค่าบุคคล', emp: 'แฟ้มพนักงาน', att: 'เวลาเข้าออก', leave: 'การลา', ot: 'โอที', slip: 'เงินเดือน', pay: 'ปิดยอดเดือน' };
 /* How many days of each kind the page loads (45 when not listed). Older rows stay in the Sheet. */
-const LOAD_DAYS = { audits: 200, fb: 200, repairs: 200, alerts: 60 };
-const KEY_OK = /^(?:(?:subs|alerts|repairs|hand|notices|audits|reqs|fb|log)\/[a-z0-9]{6,24}|(?:stock|ordered|docs)\/[a-z0-9_]{1,30}|(?:sched|pub|rev)\/\d{4}-\d\d-\d\d)$/;
-const LEVEL_TO_WRITE = { notices: 2, sched: 2, pub: 2, rev: 2, docs: 4 };
+const LOAD_DAYS = { audits: 200, fb: 200, repairs: 200, alerts: 60, sched: 200, pub: 200, appr: 200 };
+const KEY_OK = /^(?:(?:subs|alerts|repairs|hand|notices|audits|reqs|fb|log)\/[a-z0-9]{6,24}|(?:stock|ordered|docs)\/[a-z0-9_]{1,30}|(?:sched|pub|rev|appr)\/\d{4}-\d\d-\d\d)$/;
+const LEVEL_TO_WRITE = { notices: 2, pub: 2, rev: 2, docs: 4 };
+const STAFF_DAYS = 60, KIOSK_DAYS = 365;   /* how long a person's own phone, and the house clock device, stay signed in */
 
 /* ================= the page ================= */
 function doGet() {
@@ -91,6 +93,7 @@ function apiLogin(text) { return answer_(text, q => {
   const cache = CacheService.getScriptCache(), dev = 'f_' + String(q.dev || '').replace(/[^a-z0-9]/gi, '').slice(0, 40), mine = Number(cache.get(dev)) || 0, all = Number(cache.get('f_all')) || 0;
   if (mine >= 6 || all >= 60) return { err: 'LOCKED' };
   const code = String(q.code || '').trim(), u = code.length >= 6 ? users_().filter(x => x.on && x.code === code) : [];
+  const me = !u.length && /^\d{8}$/.test(code) ? hrSignIn_(code) : null; if (me) { cache.remove(dev); return me; }
   if (u.length !== 1) { cache.put(dev, String(mine + 1), 900); cache.put('f_all', String(all + 1), 1800); return { err: 'CODE' }; }
   if (!places_(u[0]).includes(q.p)) return { err: 'PLACE' };
   cache.remove(dev);
@@ -115,7 +118,7 @@ function apiPhoto(text) { return answer_(text, q => {
 
 function answer_(text, f) {
   try { return JSON.stringify(f(JSON.parse(text))); }
-  catch (e) { if (e && e.code) return JSON.stringify({ err: e.code }); console.error(e && e.stack || e); return JSON.stringify({ err: 'FAIL' }); }
+  catch (e) { if (e && e.code) return JSON.stringify({ err: e.code, more: e.more }); console.error(e && e.stack || e); return JSON.stringify({ err: 'FAIL' }); }
 }
 const stop_ = code => { const e = new Error(code); e.code = code; throw e; };
 
@@ -198,8 +201,11 @@ function changed_(p, since, also) {
 }
 
 /** Whether this person may make this change. `next` is the record after it. */
-function allowed_(u, kind, cur, op, next) {
+function allowed_(u, kind, cur, op, next, key, look) {
   const lv = RANKS[u.lv]; if (lv < (LEVEL_TO_WRITE[kind] || 1)) return false;
+  /* A department head plans ahead and asks; once a day is approved, only a manager changes it. */
+  if (kind === 'sched' && lv < 2) return !!next && key.slice(6) >= day_(0) && !look('pub/' + key.slice(6));
+  if (kind === 'appr') { if (!next || lv < 2 && (next.st !== 'sent' || cur && cur.st === 'ok')) return false; if (next.st === 'ok') next.ok = u.id; return true; }
   if (kind === 'log') return !cur && !!next;
   if (kind === 'subs' && lv < 2) return String((next || cur).d) >= day_(3);
   if (kind === 'fb') return !!next && (!cur || cur.st === next.st || lv >= 3);
@@ -221,14 +227,15 @@ function write_(u, p, b) {
     if (cache.get(mark)) return [];
     const sh = tab_(p), last = sh.getLastRow(), at = {}, rev = (Number(props_().getProperty('rev_' + p)) || 0) + 1, stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'), fresh = [];
     if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach((r, i) => { at[r[0]] = i + 2; });
+    const look = k => { const row = at[k], o = row > 0 ? sh.getRange(row, 1, 1, DATA_HEAD.length).getValues()[0] : row ? fresh[-row - 1] : null; return o && !o[9] && o[2] !== '' ? parse_(o[2]) : null; };
     ops.forEach(([key, op]) => {
       const kind = kindOf_(key), row = at[key], old = row > 0 ? sh.getRange(row, 1, 1, DATA_HEAD.length).getValues()[0] : row ? fresh[-row - 1] : null, cur = old && !old[9] && old[2] !== '' ? parse_(old[2]) : null;
       if (cur == null && !('v' in op || 'n' in op)) { if (!op.x) bad.push(key); return; }
       if (op.p && 'by' in op.p) op.p.by = u.id;
       const next = applyOp(cur, op);
       if (cur == null && isObj(next)) { if (kind === 'log') next.u = u.id; else if ('by' in next) next.by = u.id; }
-      const text = next == null ? '' : JSON.stringify(next);
-      if (text.length > 45000 || !allowed_(u, kind, cur, op, next)) { bad.push(key); return; }
+      const fine = allowed_(u, kind, cur, op, next, key, look), text = next == null ? '' : JSON.stringify(next);
+      if (text.length > 45000 || !fine) { bad.push(key); return; }
       const val = next == null ? cur : next, line = [key, String(rev), next == null ? String(old[2]) : text, dateOf_(key, val), KIND_TH[kind] + (kind === 'subs' && START_DATA.forms[val.f] ? ': ' + START_DATA.forms[val.f] : ''), word_(isObj(val) && (val.by || val.u)), word_(isObj(val) && val.st), stamp, u.id, next == null ? '1' : ''];
       if (row > 0) sh.getRange(row, 1, 1, line.length).setValues([line]); else if (row) fresh[-row - 1] = line; else { fresh.push(line); at[key] = -fresh.length; }
     });
@@ -240,7 +247,7 @@ function write_(u, p, b) {
 }
 const parse_ = s => { try { return JSON.parse(String(s)); } catch (e) { return null; } };
 const word_ = s => /^[a-z0-9_]{1,30}$/.test(s) ? s : '';
-const dateOf_ = (key, v) => { const m = /\/(\d{4}-\d\d-\d\d)$/.exec(key); if (m) return m[1]; const s = isObj(v) ? String(v.d || '') : '', d = /^\d{4}-\d\d-\d\d/; return d.test(s) ? s.slice(0, 10) : isObj(v) && d.test(String(v.at || v.to || '')) ? String(v.at || v.to).slice(0, 10) : ''; };
+const dateOf_ = (key, v) => { const m = /\/(\d{4}-\d\d-\d\d)$/.exec(key), h = /^(?:att|slip|pay)\/(\d{4}-\d\d)_/.exec(key); if (m) return m[1]; if (h) return h[1] + '-01'; if (key.startsWith('leave/')) return String(v.from); if (/^(emp|set)\//.test(key)) return ''; const s = isObj(v) ? String(v.d || '') : '', d = /^\d{4}-\d\d-\d\d/; return d.test(s) ? s.slice(0, 10) : isObj(v) && d.test(String(v.at || v.to || '')) ? String(v.at || v.to).slice(0, 10) : ''; };
 /** Moves pictures out of a record into the Drive folder and leaves "drive:<id>" in their place. */
 function savePictures_(x, p, done) {
   if (typeof x === 'string') {
@@ -255,14 +262,93 @@ function savePictures_(x, p, done) {
   return x;
 }
 /** Moves finished rows older than 200 days to a second tab, so that the app stays quick. Copies first, then removes. */
-function archive_(p) {
+function archive_(p, may) {
   const lock = LockService.getScriptLock(); if (!lock.tryLock(1000)) return;
   try {
     const ss = book_(), sh = tab_(p, ss), name = p + ' เก่า', to = ss.getSheetByName(name) || dataTab_(ss, name), n = DATA_HEAD.length, cut = day_(210), R = sh.getRange(2, 1, sh.getLastRow() - 1, n).getValues(), go = [];
-    R.forEach((r, i) => { if (r[3] && String(r[3]) < cut && r[6] !== 'open' && go.length < 3000) go.push(i); });
+    R.forEach((r, i) => { if (r[3] && String(r[3]) < cut && r[6] !== 'open' && go.length < 3000 && (!may || may(String(r[0])))) go.push(i); });
     if (!go.length) return;
     const last = to.getLastRow(), max = to.getMaxRows(); if (last + go.length > max) to.insertRowsAfter(max, go.length + 500);
     to.getRange(last + 1, 1, go.length, n).setValues(go.map(i => R[i])); SpreadsheetApp.flush();
     for (let e = go.length - 1; e >= 0;) { let s = e; while (s > 0 && go[s - 1] === go[s] - 1) s--; sh.deleteRows(go[s] + 2, e - s + 1); e = s - 1; }
   } finally { lock.releaseLock(); }
+}
+
+/* ================= people: files, clocking, leave, overtime, pay =================
+   Kept in a tab of its own, which is never part of load_(). The rules are in js/hr-core.js. */
+function apiHr(text) { return answer_(text, q => {
+  hrReady_(); const w = hrWho_(q.t), read = q.a === 'load';
+  if (read && w.type === 'user' && q.since != null && Number(q.since) === rev_('hr')) return { same: 1, rev: rev_('hr') };
+  if (q.a === 'kiosk') { const p = String(q.p); if (w.type !== 'user' || w.lv < 2) return { err: 'DENIED' }; if (!w.places.includes(p)) return { err: 'PLACE' }; return { t: hrToken_('k-' + p, KIOSK_DAYS) }; }
+  if (read) { const B = hrBox_(), out = Object.assign({ rev: rev_('hr') }, HRC.api(q, w, B)); if (B.rows > 2500) { try { archive_('hr', k => /^(att|ot)\//.test(k)); } catch (e) { console.error(e); } } return out; }
+  const pics = {}; if (Array.isArray(q.ops)) q.ops = savePictures_(q.ops.slice(0, 200), 'hr', pics); if (q.ph) q.ph = savePictures_(String(q.ph), 'hr', pics);
+  const lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try { const B = hrBox_(), out = HRC.api(q, w, B); B.save(w.id || 'kiosk'); if (q.a === 'staff') out.cfg = config_(); out.rev = rev_('hr'); return out; } finally { lock.releaseLock(); }
+}); }
+/** Makes the tab the first time. Works on a Sheet that was set up before this part existed. */
+function hrReady_() {
+  if (JSON.parse(conf_('TABS')).hr) return;
+  const lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try {
+    const P = props_(), ids = JSON.parse(P.getProperty('TABS'));
+    if (!ids.hr) {
+      const ss = book_(); let sh = ss.getSheetByName('hr');
+      if (!sh) { sh = dataTab_(ss, 'hr'); sh.getRange(2, 1, 1, DATA_HEAD.length).setValues([['set/main', '1', JSON.stringify({ from: day_(0) }), '', KIND_TH.set, '', '', '', '', '']]); }
+      ids.hr = sh.getSheetId(); P.setProperties({ TABS: JSON.stringify(ids), rev_hr: '1' });
+    }
+    CacheService.getScriptCache().remove('conf'); CONF_ = null;
+  } finally { lock.releaseLock(); }
+}
+const hrPeople_ = () => table_('staff').filter(s => s.dept).map(s => ({ id: s.id, d: s.dept, place: s.place || 'all', n: names_(s), head: s.head === '1', on: s.on !== '0' }));
+/** Codes of people who work here now, and the number that cancels old clock devices. */
+function hrKeys_() {
+  const cache = CacheService.getScriptCache(), had = cache.get('hrk'); if (had) return JSON.parse(had);
+  const B = hrBox_(), c = {}, now = day_(0); hrPeople_().forEach(s => { const e = B.get('emp/' + s.id); if (s.on && e && e.code && !(e.end && e.end < now)) c[s.id] = e.code; });
+  const K = { c, kv: (B.get('set/main') || {}).kv || {} }; cache.put('hrk', JSON.stringify(K), 60); return K;
+}
+const hrSecret_ = id => { const K = hrKeys_(), x = id.slice(2); return id[0] === 'k' ? (PLACES.includes(x) ? 'k' + (K.kv[x] || 0) : '') : K.c[x] || ''; };
+const hrToken_ = (id, days) => { const exp = Date.now() + days * 864e5; return id + '.' + exp + '.' + sign_({ id, code: hrSecret_(id) }, exp); };
+/** Someone with an app code, a person on their own phone, or the house clock device. */
+function hrWho_(t) {
+  const [id, exp, sig] = String(t || '').split('.'); if (!/^[sk]-[a-z0-9_]{1,30}$/.test(id)) { const u = who_(t); return { type: 'user', id: u.id, lv: RANKS[u.lv], places: places_(u) }; }
+  const code = hrSecret_(id), x = id.slice(2); if (!code || !(Number(exp) > Date.now()) || sig !== sign_({ id, code }, exp)) stop_('AUTH');
+  if (id[0] === 'k') return { type: 'kiosk', p: x };
+  const s = hrPeople_().find(y => y.id === x); return { type: 'staff', id: x, p: s.place === 'all' ? PLACES[0] : s.place };
+}
+function hrSignIn_(code) {
+  if (!JSON.parse(conf_('TABS')).hr) return null; const C = hrKeys_().c, id = Object.keys(C).find(k => C[k] === code); if (!id) return null;
+  return { t: hrToken_('s-' + id, STAFF_DAYS), staff: 1 };
+}
+/** What js/hr-core.js reads and writes. Changes wait in memory until save(). */
+function hrBox_() {
+  const sh = tab_('hr'), n = DATA_HEAD.length, last = sh.getLastRow(), R = last < 2 ? [] : sh.getRange(2, 1, last - 1, n).getValues(), at = {}, val = {}, put = {}, cache = CacheService.getScriptCache(); R.forEach((r, i) => { at[r[0]] = i; });
+  const B = {
+    rows: R.length,
+    get: k => { if (!(k in val)) { const r = R[at[k]]; val[k] = r && !r[9] && r[2] !== '' ? parse_(r[2]) : null; } return val[k]; },
+    all: () => Object.keys(at).map(k => [k, B.get(k)]).filter(x => x[1] != null),
+    put: l => l.forEach(([k, v]) => { val[k] = v; put[k] = 1; }),
+    staff: hrPeople_,
+    sched: (p, days) => {
+      const s = tab_(p), z = s.getLastRow(), out = { sched: {}, pub: {} }; if (z < 2) return out; const take = (k, v) => { const m = /^(sched|pub)\/(.+)$/.exec(k), x = m && !v[9] && v[2] !== '' ? parse_(v[2]) : null; if (x) out[m[1]][m[2]] = x; };
+      if (!days) { s.getRange(2, 1, z - 1, n).getValues().forEach(v => take(String(v[0]), v)); return out; }
+      s.getRange(2, 1, z - 1, 1).getValues().forEach((v, i) => { if (days.some(d => v[0] === 'sched/' + d)) take(String(v[0]), s.getRange(i + 2, 1, 1, n).getValues()[0]); }); return out;
+    },
+    now: (() => { const s = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); return { d: s.slice(0, 10), m: Number(s.slice(11, 13)) * 60 + Number(s.slice(14)), s }; })(),
+    newCode: () => { const used = users_().map(u => u.code).concat(B.all().map(x => x[1].code)); let c; do { c = String(10000000 + parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 10), 16) % 90000000); } while (used.includes(c)); return c; },
+    /* Wrong numbers on the house device: 1 counts one, -1 clears, nothing asks whether the person must wait. */
+    miss: (id, x) => { const k = 'p_' + id, c = Number(cache.get(k)) || 0; if (x < 0) cache.remove(k); else if (x) cache.put(k, String(c + 1), 900); return c >= 6; },
+    putStaff: x => {
+      const T = TABS.staff, s = tab_('staff'), z = s.getLastRow(), ids = z < 2 ? [] : s.getRange(2, T.cols.indexOf('id') + 1, z - 1, 1).getValues().map(v => String(v[0])), id = x.id || 's' + Utilities.getUuid().replace(/-/g, '').slice(0, 9), r = { th: x.n[0], lo: x.n[1], en: x.n[2], dept: x.d, place: x.place, head: x.head ? '1' : '0', on: x.on ? '1' : '0', id };
+      if (!label_('dept', x.d)) stop_('BAD'); const row = ids.includes(id) ? ids.indexOf(id) + 2 : z + 1; if (row > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), 100);
+      s.getRange(row, 1, 1, T.cols.length).setValues([T.cols.map(c => PICK[c] ? label_(c, r[c]) : r[c])]); cache.remove('hrk'); return id;
+    },
+    save: by => {
+      const keys = Object.keys(put); if (!keys.length) return; const P = props_(), rev = (Number(P.getProperty('rev_hr')) || 0) + 1, stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'), fresh = [];
+      const lines = keys.map(k => { const v = val[k], old = R[at[k]], text = v == null ? '' : JSON.stringify(v); if (text.length > 45000) stop_('LONG'); return [k, String(rev), v == null ? String(old ? old[2] : '') : text, v == null ? '' : dateOf_(k, v), KIND_TH[kindOf_(k)], word_(v && v.by), word_(v && v.st), stamp, word_(by), v == null ? '1' : '']; });
+      lines.forEach(l => { if (l[0] in at) sh.getRange(at[l[0]] + 2, 1, 1, n).setValues([l]); else fresh.push(l); });
+      if (fresh.length) { const max = sh.getMaxRows(); if (last + fresh.length > max) sh.insertRowsAfter(max, Math.max(500, fresh.length)); sh.getRange(last + 1, 1, fresh.length, n).setValues(fresh); }
+      SpreadsheetApp.flush(); P.setProperty('rev_hr', String(rev)); cache.put('rev_hr', String(rev), 21600); if (keys.some(k => /^(emp|set)\//.test(k))) cache.remove('hrk');
+    },
+  };
+  return B;
 }

@@ -29,11 +29,13 @@ const TABS = {
   rooms: { name: 'ห้องพัก', cols: ['room', 'place', 'on'], head: ['เลขห้อง', 'สถานที่', 'สถานะ'] },
 };
 const DATA_HEAD = ['key', 'rev', 'ข้อมูล (ห้ามแก้)', 'วันที่', 'ประเภท', 'ผู้บันทึก', 'สถานะ', 'แก้ไขล่าสุด', 'แก้ไขโดย', 'ลบแล้ว'];
-const KIND_TH = { subs: 'แบบตรวจ', alerts: 'ค่าผิดปกติ', repairs: 'แจ้งซ่อม', hand: 'ส่งต่อกะ', notices: 'ประกาศ', audits: 'ประเมิน SOP', reqs: 'เบิกของ', fb: 'แจ้งปัญหาแอป', log: 'การใช้งาน', stock: 'ยอดสต๊อก', ordered: 'สั่งซื้อแล้ว', sched: 'ตารางกะ', pub: 'ประกาศตารางกะ', docs: 'ตั้งค่าเอกสาร', rev: 'ตรวจห้องน้ำแล้ว' };
+const KIND_TH = { subs: 'แบบตรวจ', alerts: 'ค่าผิดปกติ', repairs: 'แจ้งซ่อม', hand: 'ส่งต่อกะ', notices: 'ประกาศ', audits: 'ประเมิน SOP', reqs: 'เบิกของ', fb: 'แจ้งปัญหาแอป', log: 'การใช้งาน', stock: 'ยอดสต๊อก', ordered: 'สั่งซื้อแล้ว', sched: 'ตารางกะ', pub: 'อนุมัติตารางกะ', appr: 'ขออนุมัติตารางกะ', docs: 'ตั้งค่าเอกสาร', rev: 'ตรวจห้องน้ำแล้ว',
+  set: 'ตั้งค่าบุคคล', emp: 'แฟ้มพนักงาน', att: 'เวลาเข้าออก', leave: 'การลา', ot: 'โอที', slip: 'เงินเดือน', pay: 'ปิดยอดเดือน' };
 /* How many days of each kind the page loads (45 when not listed). Older rows stay in the Sheet. */
-const LOAD_DAYS = { audits: 200, fb: 200, repairs: 200, alerts: 60 };
-const KEY_OK = /^(?:(?:subs|alerts|repairs|hand|notices|audits|reqs|fb|log)\/[a-z0-9]{6,24}|(?:stock|ordered|docs)\/[a-z0-9_]{1,30}|(?:sched|pub|rev)\/\d{4}-\d\d-\d\d)$/;
-const LEVEL_TO_WRITE = { notices: 2, sched: 2, pub: 2, rev: 2, docs: 4 };
+const LOAD_DAYS = { audits: 200, fb: 200, repairs: 200, alerts: 60, sched: 200, pub: 200, appr: 200 };
+const KEY_OK = /^(?:(?:subs|alerts|repairs|hand|notices|audits|reqs|fb|log)\/[a-z0-9]{6,24}|(?:stock|ordered|docs)\/[a-z0-9_]{1,30}|(?:sched|pub|rev|appr)\/\d{4}-\d\d-\d\d)$/;
+const LEVEL_TO_WRITE = { notices: 2, pub: 2, rev: 2, docs: 4 };
+const STAFF_DAYS = 60, KIOSK_DAYS = 365;   /* how long a person's own phone, and the house clock device, stay signed in */
 
 /* ================= the page ================= */
 function doGet() {
@@ -94,6 +96,7 @@ function apiLogin(text) { return answer_(text, q => {
   const cache = CacheService.getScriptCache(), dev = 'f_' + String(q.dev || '').replace(/[^a-z0-9]/gi, '').slice(0, 40), mine = Number(cache.get(dev)) || 0, all = Number(cache.get('f_all')) || 0;
   if (mine >= 6 || all >= 60) return { err: 'LOCKED' };
   const code = String(q.code || '').trim(), u = code.length >= 6 ? users_().filter(x => x.on && x.code === code) : [];
+  const me = !u.length && /^\d{8}$/.test(code) ? hrSignIn_(code) : null; if (me) { cache.remove(dev); return me; }
   if (u.length !== 1) { cache.put(dev, String(mine + 1), 900); cache.put('f_all', String(all + 1), 1800); return { err: 'CODE' }; }
   if (!places_(u[0]).includes(q.p)) return { err: 'PLACE' };
   cache.remove(dev);
@@ -118,7 +121,7 @@ function apiPhoto(text) { return answer_(text, q => {
 
 function answer_(text, f) {
   try { return JSON.stringify(f(JSON.parse(text))); }
-  catch (e) { if (e && e.code) return JSON.stringify({ err: e.code }); console.error(e && e.stack || e); return JSON.stringify({ err: 'FAIL' }); }
+  catch (e) { if (e && e.code) return JSON.stringify({ err: e.code, more: e.more }); console.error(e && e.stack || e); return JSON.stringify({ err: 'FAIL' }); }
 }
 const stop_ = code => { const e = new Error(code); e.code = code; throw e; };
 
@@ -201,8 +204,11 @@ function changed_(p, since, also) {
 }
 
 /** Whether this person may make this change. `next` is the record after it. */
-function allowed_(u, kind, cur, op, next) {
+function allowed_(u, kind, cur, op, next, key, look) {
   const lv = RANKS[u.lv]; if (lv < (LEVEL_TO_WRITE[kind] || 1)) return false;
+  /* A department head plans ahead and asks; once a day is approved, only a manager changes it. */
+  if (kind === 'sched' && lv < 2) return !!next && key.slice(6) >= day_(0) && !look('pub/' + key.slice(6));
+  if (kind === 'appr') { if (!next || lv < 2 && (next.st !== 'sent' || cur && cur.st === 'ok')) return false; if (next.st === 'ok') next.ok = u.id; return true; }
   if (kind === 'log') return !cur && !!next;
   if (kind === 'subs' && lv < 2) return String((next || cur).d) >= day_(3);
   if (kind === 'fb') return !!next && (!cur || cur.st === next.st || lv >= 3);
@@ -224,14 +230,15 @@ function write_(u, p, b) {
     if (cache.get(mark)) return [];
     const sh = tab_(p), last = sh.getLastRow(), at = {}, rev = (Number(props_().getProperty('rev_' + p)) || 0) + 1, stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'), fresh = [];
     if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach((r, i) => { at[r[0]] = i + 2; });
+    const look = k => { const row = at[k], o = row > 0 ? sh.getRange(row, 1, 1, DATA_HEAD.length).getValues()[0] : row ? fresh[-row - 1] : null; return o && !o[9] && o[2] !== '' ? parse_(o[2]) : null; };
     ops.forEach(([key, op]) => {
       const kind = kindOf_(key), row = at[key], old = row > 0 ? sh.getRange(row, 1, 1, DATA_HEAD.length).getValues()[0] : row ? fresh[-row - 1] : null, cur = old && !old[9] && old[2] !== '' ? parse_(old[2]) : null;
       if (cur == null && !('v' in op || 'n' in op)) { if (!op.x) bad.push(key); return; }
       if (op.p && 'by' in op.p) op.p.by = u.id;
       const next = applyOp(cur, op);
       if (cur == null && isObj(next)) { if (kind === 'log') next.u = u.id; else if ('by' in next) next.by = u.id; }
-      const text = next == null ? '' : JSON.stringify(next);
-      if (text.length > 45000 || !allowed_(u, kind, cur, op, next)) { bad.push(key); return; }
+      const fine = allowed_(u, kind, cur, op, next, key, look), text = next == null ? '' : JSON.stringify(next);
+      if (text.length > 45000 || !fine) { bad.push(key); return; }
       const val = next == null ? cur : next, line = [key, String(rev), next == null ? String(old[2]) : text, dateOf_(key, val), KIND_TH[kind] + (kind === 'subs' && START_DATA.forms[val.f] ? ': ' + START_DATA.forms[val.f] : ''), word_(isObj(val) && (val.by || val.u)), word_(isObj(val) && val.st), stamp, u.id, next == null ? '1' : ''];
       if (row > 0) sh.getRange(row, 1, 1, line.length).setValues([line]); else if (row) fresh[-row - 1] = line; else { fresh.push(line); at[key] = -fresh.length; }
     });
@@ -243,7 +250,7 @@ function write_(u, p, b) {
 }
 const parse_ = s => { try { return JSON.parse(String(s)); } catch (e) { return null; } };
 const word_ = s => /^[a-z0-9_]{1,30}$/.test(s) ? s : '';
-const dateOf_ = (key, v) => { const m = /\/(\d{4}-\d\d-\d\d)$/.exec(key); if (m) return m[1]; const s = isObj(v) ? String(v.d || '') : '', d = /^\d{4}-\d\d-\d\d/; return d.test(s) ? s.slice(0, 10) : isObj(v) && d.test(String(v.at || v.to || '')) ? String(v.at || v.to).slice(0, 10) : ''; };
+const dateOf_ = (key, v) => { const m = /\/(\d{4}-\d\d-\d\d)$/.exec(key), h = /^(?:att|slip|pay)\/(\d{4}-\d\d)_/.exec(key); if (m) return m[1]; if (h) return h[1] + '-01'; if (key.startsWith('leave/')) return String(v.from); if (/^(emp|set)\//.test(key)) return ''; const s = isObj(v) ? String(v.d || '') : '', d = /^\d{4}-\d\d-\d\d/; return d.test(s) ? s.slice(0, 10) : isObj(v) && d.test(String(v.at || v.to || '')) ? String(v.at || v.to).slice(0, 10) : ''; };
 /** Moves pictures out of a record into the Drive folder and leaves "drive:<id>" in their place. */
 function savePictures_(x, p, done) {
   if (typeof x === 'string') {
@@ -258,16 +265,95 @@ function savePictures_(x, p, done) {
   return x;
 }
 /** Moves finished rows older than 200 days to a second tab, so that the app stays quick. Copies first, then removes. */
-function archive_(p) {
+function archive_(p, may) {
   const lock = LockService.getScriptLock(); if (!lock.tryLock(1000)) return;
   try {
     const ss = book_(), sh = tab_(p, ss), name = p + ' เก่า', to = ss.getSheetByName(name) || dataTab_(ss, name), n = DATA_HEAD.length, cut = day_(210), R = sh.getRange(2, 1, sh.getLastRow() - 1, n).getValues(), go = [];
-    R.forEach((r, i) => { if (r[3] && String(r[3]) < cut && r[6] !== 'open' && go.length < 3000) go.push(i); });
+    R.forEach((r, i) => { if (r[3] && String(r[3]) < cut && r[6] !== 'open' && go.length < 3000 && (!may || may(String(r[0])))) go.push(i); });
     if (!go.length) return;
     const last = to.getLastRow(), max = to.getMaxRows(); if (last + go.length > max) to.insertRowsAfter(max, go.length + 500);
     to.getRange(last + 1, 1, go.length, n).setValues(go.map(i => R[i])); SpreadsheetApp.flush();
     for (let e = go.length - 1; e >= 0;) { let s = e; while (s > 0 && go[s - 1] === go[s] - 1) s--; sh.deleteRows(go[s] + 2, e - s + 1); e = s - 1; }
   } finally { lock.releaseLock(); }
+}
+
+/* ================= people: files, clocking, leave, overtime, pay =================
+   Kept in a tab of its own, which is never part of load_(). The rules are in js/hr-core.js. */
+function apiHr(text) { return answer_(text, q => {
+  hrReady_(); const w = hrWho_(q.t), read = q.a === 'load';
+  if (read && w.type === 'user' && q.since != null && Number(q.since) === rev_('hr')) return { same: 1, rev: rev_('hr') };
+  if (q.a === 'kiosk') { const p = String(q.p); if (w.type !== 'user' || w.lv < 2) return { err: 'DENIED' }; if (!w.places.includes(p)) return { err: 'PLACE' }; return { t: hrToken_('k-' + p, KIOSK_DAYS) }; }
+  if (read) { const B = hrBox_(), out = Object.assign({ rev: rev_('hr') }, HRC.api(q, w, B)); if (B.rows > 2500) { try { archive_('hr', k => /^(att|ot)\//.test(k)); } catch (e) { console.error(e); } } return out; }
+  const pics = {}; if (Array.isArray(q.ops)) q.ops = savePictures_(q.ops.slice(0, 200), 'hr', pics); if (q.ph) q.ph = savePictures_(String(q.ph), 'hr', pics);
+  const lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try { const B = hrBox_(), out = HRC.api(q, w, B); B.save(w.id || 'kiosk'); if (q.a === 'staff') out.cfg = config_(); out.rev = rev_('hr'); return out; } finally { lock.releaseLock(); }
+}); }
+/** Makes the tab the first time. Works on a Sheet that was set up before this part existed. */
+function hrReady_() {
+  if (JSON.parse(conf_('TABS')).hr) return;
+  const lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try {
+    const P = props_(), ids = JSON.parse(P.getProperty('TABS'));
+    if (!ids.hr) {
+      const ss = book_(); let sh = ss.getSheetByName('hr');
+      if (!sh) { sh = dataTab_(ss, 'hr'); sh.getRange(2, 1, 1, DATA_HEAD.length).setValues([['set/main', '1', JSON.stringify({ from: day_(0) }), '', KIND_TH.set, '', '', '', '', '']]); }
+      ids.hr = sh.getSheetId(); P.setProperties({ TABS: JSON.stringify(ids), rev_hr: '1' });
+    }
+    CacheService.getScriptCache().remove('conf'); CONF_ = null;
+  } finally { lock.releaseLock(); }
+}
+const hrPeople_ = () => table_('staff').filter(s => s.dept).map(s => ({ id: s.id, d: s.dept, place: s.place || 'all', n: names_(s), head: s.head === '1', on: s.on !== '0' }));
+/** Codes of people who work here now, and the number that cancels old clock devices. */
+function hrKeys_() {
+  const cache = CacheService.getScriptCache(), had = cache.get('hrk'); if (had) return JSON.parse(had);
+  const B = hrBox_(), c = {}, now = day_(0); hrPeople_().forEach(s => { const e = B.get('emp/' + s.id); if (s.on && e && e.code && !(e.end && e.end < now)) c[s.id] = e.code; });
+  const K = { c, kv: (B.get('set/main') || {}).kv || {} }; cache.put('hrk', JSON.stringify(K), 60); return K;
+}
+const hrSecret_ = id => { const K = hrKeys_(), x = id.slice(2); return id[0] === 'k' ? (PLACES.includes(x) ? 'k' + (K.kv[x] || 0) : '') : K.c[x] || ''; };
+const hrToken_ = (id, days) => { const exp = Date.now() + days * 864e5; return id + '.' + exp + '.' + sign_({ id, code: hrSecret_(id) }, exp); };
+/** Someone with an app code, a person on their own phone, or the house clock device. */
+function hrWho_(t) {
+  const [id, exp, sig] = String(t || '').split('.'); if (!/^[sk]-[a-z0-9_]{1,30}$/.test(id)) { const u = who_(t); return { type: 'user', id: u.id, lv: RANKS[u.lv], places: places_(u) }; }
+  const code = hrSecret_(id), x = id.slice(2); if (!code || !(Number(exp) > Date.now()) || sig !== sign_({ id, code }, exp)) stop_('AUTH');
+  if (id[0] === 'k') return { type: 'kiosk', p: x };
+  const s = hrPeople_().find(y => y.id === x); return { type: 'staff', id: x, p: s.place === 'all' ? PLACES[0] : s.place };
+}
+function hrSignIn_(code) {
+  if (!JSON.parse(conf_('TABS')).hr) return null; const C = hrKeys_().c, id = Object.keys(C).find(k => C[k] === code); if (!id) return null;
+  return { t: hrToken_('s-' + id, STAFF_DAYS), staff: 1 };
+}
+/** What js/hr-core.js reads and writes. Changes wait in memory until save(). */
+function hrBox_() {
+  const sh = tab_('hr'), n = DATA_HEAD.length, last = sh.getLastRow(), R = last < 2 ? [] : sh.getRange(2, 1, last - 1, n).getValues(), at = {}, val = {}, put = {}, cache = CacheService.getScriptCache(); R.forEach((r, i) => { at[r[0]] = i; });
+  const B = {
+    rows: R.length,
+    get: k => { if (!(k in val)) { const r = R[at[k]]; val[k] = r && !r[9] && r[2] !== '' ? parse_(r[2]) : null; } return val[k]; },
+    all: () => Object.keys(at).map(k => [k, B.get(k)]).filter(x => x[1] != null),
+    put: l => l.forEach(([k, v]) => { val[k] = v; put[k] = 1; }),
+    staff: hrPeople_,
+    sched: (p, days) => {
+      const s = tab_(p), z = s.getLastRow(), out = { sched: {}, pub: {} }; if (z < 2) return out; const take = (k, v) => { const m = /^(sched|pub)\/(.+)$/.exec(k), x = m && !v[9] && v[2] !== '' ? parse_(v[2]) : null; if (x) out[m[1]][m[2]] = x; };
+      if (!days) { s.getRange(2, 1, z - 1, n).getValues().forEach(v => take(String(v[0]), v)); return out; }
+      s.getRange(2, 1, z - 1, 1).getValues().forEach((v, i) => { if (days.some(d => v[0] === 'sched/' + d)) take(String(v[0]), s.getRange(i + 2, 1, 1, n).getValues()[0]); }); return out;
+    },
+    now: (() => { const s = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); return { d: s.slice(0, 10), m: Number(s.slice(11, 13)) * 60 + Number(s.slice(14)), s }; })(),
+    newCode: () => { const used = users_().map(u => u.code).concat(B.all().map(x => x[1].code)); let c; do { c = String(10000000 + parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 10), 16) % 90000000); } while (used.includes(c)); return c; },
+    /* Wrong numbers on the house device: 1 counts one, -1 clears, nothing asks whether the person must wait. */
+    miss: (id, x) => { const k = 'p_' + id, c = Number(cache.get(k)) || 0; if (x < 0) cache.remove(k); else if (x) cache.put(k, String(c + 1), 900); return c >= 6; },
+    putStaff: x => {
+      const T = TABS.staff, s = tab_('staff'), z = s.getLastRow(), ids = z < 2 ? [] : s.getRange(2, T.cols.indexOf('id') + 1, z - 1, 1).getValues().map(v => String(v[0])), id = x.id || 's' + Utilities.getUuid().replace(/-/g, '').slice(0, 9), r = { th: x.n[0], lo: x.n[1], en: x.n[2], dept: x.d, place: x.place, head: x.head ? '1' : '0', on: x.on ? '1' : '0', id };
+      if (!label_('dept', x.d)) stop_('BAD'); const row = ids.includes(id) ? ids.indexOf(id) + 2 : z + 1; if (row > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), 100);
+      s.getRange(row, 1, 1, T.cols.length).setValues([T.cols.map(c => PICK[c] ? label_(c, r[c]) : r[c])]); cache.remove('hrk'); return id;
+    },
+    save: by => {
+      const keys = Object.keys(put); if (!keys.length) return; const P = props_(), rev = (Number(P.getProperty('rev_hr')) || 0) + 1, stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'), fresh = [];
+      const lines = keys.map(k => { const v = val[k], old = R[at[k]], text = v == null ? '' : JSON.stringify(v); if (text.length > 45000) stop_('LONG'); return [k, String(rev), v == null ? String(old ? old[2] : '') : text, v == null ? '' : dateOf_(k, v), KIND_TH[kindOf_(k)], word_(v && v.by), word_(v && v.st), stamp, word_(by), v == null ? '1' : '']; });
+      lines.forEach(l => { if (l[0] in at) sh.getRange(at[l[0]] + 2, 1, 1, n).setValues([l]); else fresh.push(l); });
+      if (fresh.length) { const max = sh.getMaxRows(); if (last + fresh.length > max) sh.insertRowsAfter(max, Math.max(500, fresh.length)); sh.getRange(last + 1, 1, fresh.length, n).setValues(fresh); }
+      SpreadsheetApp.flush(); P.setProperty('rev_hr', String(rev)); cache.put('rev_hr', String(rev), 21600); if (keys.some(k => /^(emp|set)\//.test(k))) cache.remove('hrk');
+    },
+  };
+  return B;
 }
 
 /* How one change to one saved record is described and applied. The same file runs in the page and in Google Apps Script,
@@ -305,6 +391,308 @@ function diffOp(key, was, now, absolute) {
   const gone = Object.keys(a).filter(k => b[k] === undefined); if (gone.length) op.u = gone;
   return op.p || op.u || op.a ? op : null;
 }
+
+/* HR rules: shifts, clocking in and out, leave, overtime, pay, and who may see or change what.
+   The same file runs in the page and in Google Apps Script, so both sides always agree.
+   Nothing here touches the screen, the clock or the Sheet; those are handed in.
+
+   Records, all kept in one private place away from the shared daily data:
+     set/main              the rules of the house (only what differs from DEF)
+     emp/<staff>           one employee file; `pay` and `code` are the private part
+     att/<yyyy-mm>_<staff> one month of clock times: { "05": { w: [{ i, o, iv, ov, ip, op, il, ol, x }], n, e } }
+                           i/o time in and out, iv/ov how (k house device, p own phone, m typed by a manager),
+                           ip/op picture, il/ol metres away, x = came in after midnight, n note, e earlier values
+     leave/<id>            { s, k, from, to, half, days, why, tel, cover, ph, st, was, by, at, hist }
+     ot/<id>               { s, d, a, b, why, st, by, at, hist }
+     slip/<yyyy-mm>_<staff> { adj: [{ n, v }], c } c = the figures as they were when the month was closed
+     pay/<yyyy-mm>_<place>  { st: 'ok' } when the month is closed
+   st is 'wait', 'ok', 'no' or 'off' (taken back). */
+const HRC = (() => {
+  /* ---------- dates and times as plain text ---------- */
+  const two = n => String(n).padStart(2, '0');
+  const isDay = s => /^\d{4}-\d\d-\d\d$/.test(s || '') && add(s, 0) === s;
+  const min = s => { const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : null; };
+  const hhmm = m => { m = (Math.round(m) % 1440 + 1440) % 1440; return two(Math.floor(m / 60)) + ':' + two(m % 60); };
+  const utc = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+  const add = (d, n) => { const x = new Date(utc(d) + n * 864e5); return isNaN(x) ? '' : x.toISOString().slice(0, 10); };
+  const gap = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
+  const range = (a, b) => { const out = []; for (let d = a; d <= b && out.length < 400; d = add(d, 1)) out.push(d); return out; };
+  const addM = (ym, n) => { const k = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + n; return Math.floor(k / 12) + '-' + two(k % 12 + 1); };
+
+  /* ---------- rules of the house ---------- */
+  const SH = { M: ['07:00', '15:00', 0], A: ['15:00', '23:00', 0], N: ['23:00', '07:00', 0] };
+  const DEF = {
+    from: '',                                     /* first day that is checked; earlier days are never called absent */
+    sh: { davoni: { all: SH }, namkhan: { all: SH } },   /* place → department or "all" → shift → start, end, unpaid break */
+    grace: 10, own: 'no', geo: {}, pho: 0, kv: {},
+    otStep: 30, otDay: 3, otMonth: 45, otClock: 1, holShift: 1,
+    rate: { w1: 150, w2: 200, h1: 250, h2: 300, h3: 350 }, night: 15,
+    cut: 0, days: 26, hours: 8, week: 48, lateCut: 0,
+    ss: { me: 5.5, er: 6, cap: 4500000 }, taxSS: 1,
+    tax: [[2500000, 0], [5000000, 5], [15000000, 10], [25000000, 15], [65000000, 20], [0, 25]],
+    mgrPay: 0,
+    hol: [
+      { d: '01-01', n: ['วันปีใหม่สากล', 'ວັນປີໃໝ່ສາກົນ', 'New Year’s Day'] }, { d: '03-08', n: ['วันสตรีสากล', 'ວັນແມ່ຍິງສາກົນ', 'International Women’s Day'] },
+      { d: '04-14', n: ['ปีใหม่ลาว', 'ບຸນປີໃໝ່ລາວ', 'Lao New Year'] }, { d: '04-15', n: ['ปีใหม่ลาว', 'ບຸນປີໃໝ່ລາວ', 'Lao New Year'] }, { d: '04-16', n: ['ปีใหม่ลาว', 'ບຸນປີໃໝ່ລາວ', 'Lao New Year'] },
+      { d: '05-01', n: ['วันกรรมกรสากล', 'ວັນກຳມະກອນສາກົນ', 'Labour Day'] }, { d: '12-02', n: ['วันชาติลาว', 'ວັນຊາດລາວ', 'Lao National Day'] },
+    ],
+    /* days: a year, 0 = no limit · pay: percent of wage · sm: months of service before it starts · cal: counts every calendar day */
+    lt: [
+      { k: 'annual', n: ['ลาพักประจำปี', 'ພັກປະຈຳປີ', 'Annual leave'], days: 15, pay: 100, sm: 12, cert: 0, cal: 0, on: 1, tx: '' },
+      { k: 'sick', n: ['ลาป่วย', 'ລາປ່ວຍ', 'Sick leave'], days: 30, pay: 100, sm: 0, cert: 1, cal: 0, on: 1, tx: '' },
+      { k: 'personal', n: ['ลากิจ', 'ລາກິດ', 'Personal leave'], days: 3, pay: 100, sm: 0, cert: 0, cal: 0, on: 1, tx: '' },
+      { k: 'maternity', n: ['ลาคลอด', 'ລາເກີດລູກ', 'Maternity leave'], days: 105, pay: 100, sm: 0, cert: 1, cal: 1, on: 1, tx: '' },
+      { k: 'unpaid', n: ['ลาไม่รับค่าจ้าง', 'ລາບໍ່ຮັບຄ່າແຮງ', 'Unpaid leave'], days: 0, pay: 0, sm: 0, cert: 0, cal: 0, on: 1, tx: '' },
+    ],
+  };
+  /** Saved rules laid over the standard ones. */
+  const conf = s => { s = s || {}; const C = Object.assign({}, DEF, s); ['rate', 'ss', 'geo', 'kv'].forEach(k => { C[k] = Object.assign({}, DEF[k], s[k]); }); C.sh = {}; Object.keys(DEF.sh).forEach(p => { C.sh[p] = Object.assign({}, DEF.sh[p], (s.sh || {})[p]); C.sh[p].all = Object.assign({}, SH, C.sh[p].all); }); return C; };
+  /** Start, end and break of a shift in minutes. A night shift ends after 1440. */
+  const shift = (C, p, dep, code) => { const S = C.sh[p] || C.sh.davoni, x = (S[dep] || {})[code] || S.all[code]; if (!x) return null; const a = min(x[0]), b = min(x[1]); return { a, b: b <= a ? b + 1440 : b, br: +x[2] || 0 }; };
+  const holiday = (C, d) => C.hol.find(h => h.d === d || h.d === d.slice(5)) || null;
+  const leaveType = (C, k) => C.lt.find(x => x.k === k) || { k, n: [k, k, k], days: 0, pay: 100, sm: 0, cal: 0 };
+  /** First and last day of a pay month. With cut 25, December runs from 26 November to 25 December. */
+  const period = (C, ym) => C.cut ? { a: add(addM(ym, -1) + '-' + two(C.cut), 1), b: ym + '-' + two(C.cut) } : { a: ym + '-01', b: add(addM(ym, 1) + '-01', -1) };
+  const monthOf = (C, d) => C.cut && +d.slice(8) > C.cut ? addM(d.slice(0, 7), 1) : d.slice(0, 7);
+
+  /* ---------- stretches of time: [[from, to], …] in minutes ---------- */
+  const len = l => l.reduce((n, x) => n + x[1] - x[0], 0);
+  const join = l => l.filter(x => x[1] > x[0]).sort((a, b) => a[0] - b[0]).reduce((o, x) => { const q = o[o.length - 1]; if (q && x[0] <= q[1]) q[1] = Math.max(q[1], x[1]); else o.push([x[0], x[1]]); return o; }, []);
+  const both = (l, m) => join(l.flatMap(x => m.map(y => [Math.max(x[0], y[0]), Math.min(x[1], y[1])])));
+  const less = (l, m) => m.reduce((o, y) => o.flatMap(x => [[x[0], Math.min(x[1], y[0])], [Math.max(x[0], y[1]), x[1]]]).filter(x => x[1] > x[0]), l);
+  /** Keeps only the first n minutes. */
+  const first = (l, n) => l.reduce((o, x) => { const k = Math.min(n, x[1] - x[0]); n -= k; if (k > 0) o.push([x[0], x[0] + k]); return o; }, []);
+  const NIGHT = [[-120, 360], [1320, 1800], [2760, 3240]], EVE = [[960, 1320], [2400, 2760]];
+  /** Minutes at each overtime rate. Ordinary day: w1, w2 (22:00 to 06:00). Rest day or holiday: h1, h2 (16:00 to 22:00), h3 (22:00 to 06:00). */
+  const bands = (l, rest) => { const n = len(both(l, NIGHT)), e = len(both(l, EVE)), all = len(l); return rest ? { h1: all - n - e, h2: e, h3: n } : { w1: all - n, w2: n }; };
+
+  /* ---------- one person, one day ---------- */
+  /** Clock times as minutes from the day's midnight. */
+  const pairs = rec => ((rec && rec.w) || []).map(w => { let i = min(w.i), o = min(w.o); if (i != null && w.x) i += 1440; if (i != null && o != null) while (o <= i) o += 1440; return [i, o]; });
+  const isWork = c => c === 'M' || c === 'A' || c === 'N';
+  /**
+   * x = { d, p, dep, code, rec, leave, now: { d, m } }. Returns what happened that day.
+   * st: plan (not yet), none (no shift planned), off, leave, hol, abs, notin (late and not here yet), in, ok, late, early, noin, noout, rest (worked on a day off), free (worked with no shift planned)
+   */
+  const day = (C, x) => {
+    const s = isWork(x.code) ? shift(C, x.p, x.dep, x.code) : null, hol = holiday(C, x.d), P = pairs(x.rec), now = gap(x.d, x.now.d) * 1440 + x.now.m, lv = x.leave || null, half = !!(lv && lv.half);
+    const done = join(P.filter(q => q[0] != null && q[1] != null)), open = P.find(q => q[0] != null && q[1] == null), noin = P.find(q => q[0] == null), last = P.length ? P[P.length - 1] : null;
+    const r = { d: x.d, code: x.code || '', hol, s, rest: !!hol || x.code === 'O', half, leave: lv, in: P.length ? P[0][0] : null, out: last ? last[1] : null, iv: done, late: 0, early: 0, reg: 0, night: 0, hw: null, more: null, st: 'none' };
+    /* Someone still at work counts up to now, but only for the moment. */
+    const live = open && !noin && now >= open[0] && now - open[0] < 1080 && !(s && now > s.b + 240);
+    if (lv && !half && !P.length) { const cal = leaveType(C, lv.k).cal; r.st = cal ? 'leave' : x.code === 'O' ? 'off' : hol ? 'hol' : 'leave'; return r; }
+    if (!P.length) {
+      if (x.code === 'O') r.st = 'off'; else if (x.code === 'L') r.st = 'leave';
+      else if (s) r.st = now < s.a + C.grace || x.d < C.from ? 'plan' : now < s.b ? 'notin' : 'abs';
+      if (s && hol && r.st === 'abs') r.st = 'hol';
+      return r;
+    }
+    const at = s ? [[s.a, s.b]] : null, inside = s ? both(done, at) : x.code === 'O' ? [] : first(done, C.hours * 60);
+    r.reg = Math.max(0, len(inside) - (s && len(inside) > 240 ? s.br : 0)); r.night = Math.min(r.reg, len(both(inside, NIGHT)));
+    if (s && !half) { if (r.in != null && r.in - s.a > C.grace) r.late = r.in - s.a; if (r.out != null && !open && s.b - r.out > C.grace) r.early = s.b - r.out; }
+    r.st = live ? 'in' : noin ? 'noin' : open ? 'noout' : x.code === 'O' ? 'rest' : !s ? 'free' : r.late ? 'late' : r.early ? 'early' : 'ok';
+    if (s && hol && C.holShift) { r.hw = bands(inside, true); r.hw.h1 = Math.max(0, r.hw.h1 - (len(inside) - r.reg)); r.night = 0; }
+    /* Time past the shift, or all of it on a day off: offered as overtime, never paid until someone approves it. */
+    const over = less(done, s ? [[-1440, s.b]] : x.code === 'O' ? [] : [[-1440, inside.length ? inside[inside.length - 1][1] : -1440]]), n = Math.floor(len(over) / C.otStep) * C.otStep;
+    if (n > 0) { const k = first(over, n); r.more = [k[0][0], k[k.length - 1][1]]; }
+    return r;
+  };
+  /** Minutes of overtime to pay for a day, by rate. `recs` are the overtime records of that person and day. */
+  const overtime = (C, r, recs) => {
+    const ok = recs.filter(o => o.st === 'ok'), at = r.s ? [[r.s.a, r.s.b]] : [];
+    const win = join(ok.map(o => { const a = min(o.a); let b = min(o.b); if (b <= a) b += 1440; const fit = k => len(both(less([[a + k, b + k]], at), r.iv)), p = fit(0), q = fit(1440); return q > p || q === p && r.s && r.s.b > 1440 && a < 720 ? [a + 1440, b + 1440] : [a, b]; }));
+    const free = less(win, at), did = C.otClock ? both(free, r.iv) : free, n = Math.floor(len(did) / C.otStep) * C.otStep, l = first(did, n);
+    return { asked: len(free), min: n, by: bands(l, r.rest), days: 0 };
+  };
+
+  /* ---------- a month ---------- */
+  /**
+   * Everything about one person between two days.
+   * x = { s: staff, e: employee file, p, a, b, sched, att(ym), leaves, ots, now }
+   */
+  const sheet = (C, x) => {
+    const e = x.e || {}, a = e.start && e.start > x.a ? e.start : x.a, b = e.end && e.end < x.b ? e.end : x.b, mine = x.leaves.filter(l => l.s === x.s.id && l.st === 'ok'), ots = x.ots.filter(o => o.s === x.s.id);
+    const o = { s: x.s, a: x.a, b: x.b, full: gap(x.a, x.b) + 1, emp: Math.max(0, gap(a, b) + 1), days: [], n: { work: 0, late: 0, lateMin: 0, earlyMin: 0, abs: 0, off: 0, paid: 0, cutLeave: 0 }, lv: {}, reg: 0, night: 0, ot: 0, by: {}, fix: 0, wait: ots.filter(q => q.st === 'wait' && q.d >= x.a && q.d <= x.b).length };
+    range(a, b).forEach(d => {
+      const r = day(C, { d, p: x.p, dep: x.s.d, code: (x.sched[d] || {})[x.s.id], rec: (x.att(d.slice(0, 7)) || {})[d.slice(8)], leave: mine.find(l => l.from <= d && l.to >= d), now: x.now });
+      const t = r.ot = overtime(C, r, ots.filter(q => q.d === d)); r.ots = ots.filter(q => q.d === d && q.st !== 'off'); r.rec = (x.att(d.slice(0, 7)) || {})[d.slice(8)] || null;
+      if (r.ots.some(q => q.st === 'ok' || q.st === 'wait')) r.more = null;
+      o.days.push(r); o.reg += r.reg; o.night += r.night; o.ot += t.min;
+      [t.by, r.hw].forEach(y => y && Object.keys(y).forEach(k => { o.by[k] = (o.by[k] || 0) + y[k]; }));
+      if (r.in != null || r.out != null) { if (r.st !== 'rest') o.n.work += r.half ? .5 : 1; }
+      if (r.late) { o.n.late++; o.n.lateMin += r.late; } o.n.earlyMin += r.early;
+      if (r.st === 'abs') o.n.abs += r.half ? .5 : 1; if (r.st === 'off') o.n.off++;
+      if (r.st === 'leave' || r.half) { const w = r.half ? .5 : 1, k = r.leave ? r.leave.k : ''; o.lv[k] = (o.lv[k] || 0) + w; const pc = (r.leave ? leaveType(C, k).pay : 100) / 100; o.n.paid += w * pc; o.n.cutLeave += w * (1 - pc); }
+      r.bad = r.st === 'noin' || r.st === 'noout' || r.st === 'free' || r.st === 'leave' && !r.leave || !!(r.leave && !r.half && r.in != null); if (r.bad) o.fix++;
+    });
+    return o;
+  };
+  const taxOf = (C, v) => { let low = 0, sum = 0; C.tax.forEach(([to, pc]) => { const hi = to || Infinity; if (v > low) sum += (Math.min(v, hi) - low) * pc / 100; low = hi; }); return Math.round(sum); };
+  /** Pay for one month, from sheet(). Every line is a whole number of kip. */
+  const wage = (C, e, m, adj) => {
+    const P = Object.assign({ type: 'month', base: 0, al: [], ss: 1, tax: 1 }, (e || {}).pay), base = +P.base || 0, R = Math.round, share = m.full ? m.emp / m.full : 0;
+    const hour = P.type === 'hour' ? base : P.type === 'day' ? base / C.hours : base / C.days / C.hours, dayW = P.type === 'hour' ? base * C.hours : P.type === 'day' ? base : base / C.days;
+    const main = R(P.type === 'month' ? base * share : P.type === 'day' ? base * (m.n.work + m.n.paid) : base * m.reg / 60 + dayW * m.n.paid);
+    const cutAbs = P.type === 'month' ? R(Math.min(main, dayW * m.n.abs)) : 0, cutLeave = P.type === 'month' ? R(Math.min(main - cutAbs, dayW * m.n.cutLeave)) : 0;
+    const cutLate = C.lateCut && P.type !== 'hour' ? R(Math.min(main - cutAbs - cutLeave, hour * (m.n.lateMin + m.n.earlyMin) / 60)) : 0;
+    const ot = Object.keys(C.rate).map(k => ({ k, min: m.by[k] || 0, pc: +C.rate[k], v: R((m.by[k] || 0) / 60 * hour * C.rate[k] / 100) })).filter(x => x.min);
+    const night = R(m.night / 60 * hour * C.night / 100), al = (P.al || []).filter(x => +x.v).map(x => ({ n: x.n, v: R(+x.v * (P.type === 'month' ? share : 1)) }));
+    const sum = l => l.reduce((n, x) => n + x.v, 0), plus = (adj || []).filter(x => x.v > 0), minus = (adj || []).filter(x => x.v < 0), otV = sum(ot), alV = sum(al);
+    const gross = main - cutAbs - cutLeave - cutLate + otV + night + alV + sum(plus), ins = Math.min(C.ss.cap || Infinity, Math.max(0, main - cutAbs - cutLeave - cutLate + alV));
+    const ss = P.ss ? R(ins * C.ss.me / 100) : 0, er = P.ss ? R(ins * C.ss.er / 100) : 0, taxable = Math.max(0, gross - (C.taxSS ? ss : 0)), tax = P.tax ? taxOf(C, taxable) : 0;
+    return { type: P.type, base, hour: R(hour), main, share, cutAbs, cutLeave, cutLate, ot, otV, night, nightMin: m.night, al, alV, plus, minus, gross, ss, er, taxable, tax, net: gross - ss - tax + sum(minus), n: m.n, lv: m.lv, reg: m.reg, otMin: m.ot, a: m.a, b: m.b };
+  };
+
+  /* ---------- leave ---------- */
+  /** How many days a request uses. Days off and public holidays are free, except for leave counted by the calendar. */
+  const leaveDays = (C, l, sched) => l.half ? .5 : range(l.from, l.to).filter(d => leaveType(C, l.k).cal || (sched[d] || {})[l.s] !== 'O' && !holiday(C, d)).length;
+  const served = (from, on) => (+on.slice(0, 4) - +from.slice(0, 4)) * 12 + +on.slice(5, 7) - +from.slice(5, 7) - (on.slice(8) < from.slice(8) ? 1 : 0);
+  /** What someone may take in the year of `on`, has taken, and has asked for. max is null when there is no limit, early: 1 when they have not worked here long enough. */
+  const balance = (C, e, sid, leaves, k, on) => {
+    const T = leaveType(C, k), own = ((e || {}).lv || {})[k], set = own != null && own !== '', early = !set && T.sm && e && e.start && served(e.start, on) < T.sm ? 1 : 0;
+    const max = set ? +own : early ? 0 : T.days || null, sum = st => leaves.filter(l => l.s === sid && l.k === k && l.st === st && l.from.slice(0, 4) === on.slice(0, 4)).reduce((n, l) => n + (+l.days || 0), 0);
+    return { max, early, used: sum('ok'), wait: sum('wait'), left: max == null ? null : max - sum('ok') };
+  };
+
+  /* ---------- checking a week's schedule before it is approved ---------- */
+  /** Returns [{ k, s, d, n }]: blank day, empty department, no day off, seven days in a row, over the weekly hours, short rest, leave clash, leave still waiting. */
+  const roster = (C, p, staff, ds, sched, leaves) => {
+    const out = [], code = (d, s) => (sched[d] || {})[s.id], on = (d, s) => isWork(code(d, s)), deps = [...new Set(staff.map(s => s.d))];
+    ds.forEach(d => { if (!staff.some(s => on(d, s))) out.push({ k: 'blank', d }); else deps.forEach(q => { const t = staff.filter(s => s.d === q); if (t.length > 1 && !t.some(s => on(d, s))) out.push({ k: 'empty', d, dep: q }); }); });
+    staff.forEach(s => {
+      const w = ds.filter(d => on(d, s)), h = w.reduce((n, d) => { const x = shift(C, p, s.d, code(d, s)); return n + x.b - x.a - x.br; }, 0) / 60; let run = 0, seven = '';
+      range(add(ds[0], -6), ds[ds.length - 1]).forEach(d => { run = on(d, s) ? run + 1 : 0; if (run >= 7 && d >= ds[0] && !seven) seven = d; });
+      if (w.length === 7) out.push({ k: 'nooff', s: s.id }); else if (seven) out.push({ k: 'seven', s: s.id, d: seven }); else if (h > C.week) out.push({ k: 'hours', s: s.id, n: Math.round(h * 10) / 10 });
+      ds.forEach(d => { const q = add(d, -1); if (on(d, s) && on(q, s) && shift(C, p, s.d, code(d, s)).a + 1440 - shift(C, p, s.d, code(q, s)).b < 480) out.push({ k: 'tight', s: s.id, d }); if (on(d, s)) { const l = leaves.find(x => x.s === s.id && !x.half && x.from <= d && x.to >= d && (x.st === 'ok' || x.st === 'wait')); if (l) out.push({ k: l.st === 'ok' ? 'onleave' : 'askleave', s: s.id, d }); } });
+    });
+    return out;
+  };
+
+  /* ---------- clocking ---------- */
+  const metres = (a, b) => { const r = Math.PI / 180, x = (b.lo - a.lo) * r * Math.cos((a.la + b.la) / 2 * r), y = (b.la - a.la) * r; return Math.round(Math.sqrt(x * x + y * y) * 6371000); };
+  /** Is this person at work now? `att` gives a month's record. */
+  const openAt = (att, now) => { for (const k of [0, -1]) { const d = add(now.d, k), w = (((att(d.slice(0, 7)) || {})[d.slice(8)] || {}).w || []).slice(-1)[0]; if (w && w.i && !w.o) { const i = min(w.i) + (w.x ? 1440 : 0), t = now.m - k * 1440; if (t >= i && t - i < 1080) return { d, i: w.i }; } } return null; };
+  /** Adds one time to the record. Returns { d, rec } for the day it belongs to, or { same: 1, d } when it was pressed twice. */
+  const punch = (att, now, way, code, more) => {
+    const time = hhmm(now.m), get = d => JSON.parse(JSON.stringify((att(d.slice(0, 7)) || {})[d.slice(8)] || { w: [] })), y = add(now.d, -1), put = (w, c) => { w[c] = time; Object.keys(more).forEach(k => { if (more[k] != null && more[k] !== '') w[c + k] = more[k]; }); return w; };
+    const T = get(now.d), Y = get(y), near = t => t != null && now.m - min(t) >= 0 && now.m - min(t) <= 3, lastT = T.w[T.w.length - 1], open = openAt(att, now), lateN = now.m < 720 && code(y) === 'N' && !Y.w.length && !T.w.length;
+    if (way === 'i') {
+      if (open && open.d === now.d) return near(open.i) ? { same: 1, d: now.d } : stop('HAVE');
+      if (lateN && now.m < 420) { Y.w.push(Object.assign(put({}, 'i'), { x: 1 })); return { d: y, rec: Y }; }
+      if (T.w.length >= 4) stop('MANY'); T.w.push(put({}, 'i')); return { d: now.d, rec: T };
+    }
+    if (open) { const R = open.d === y ? Y : T; put(R.w[R.w.length - 1], 'o'); return { d: open.d, rec: R }; }
+    if (lastT && near(lastT.o)) return { same: 1, d: now.d };
+    const lastY = Y.w[Y.w.length - 1]; if (lastY && lastY.o && !T.w.length && near(lastY.o)) return { same: 1, d: y };
+    if (T.w.length >= 4) stop('MANY'); const R = lateN ? Y : T; R.w.push(put({}, 'o')); return { d: lateN ? y : now.d, rec: R };
+  };
+
+  /* ---------- who may do what ---------- */
+  const stop = (code, more) => { throw Object.assign(new Error(code), { code, more }); };
+  const KEY = /^(?:set\/main|emp\/[a-z0-9_]{1,30}|(?:att|slip)\/\d{4}-\d\d_[a-z0-9_]{1,30}|(?:leave|ot)\/[a-z0-9]{6,24}|pay\/\d{4}-\d\d_[a-z]{3,12})$/;
+  const kind = k => k.slice(0, k.indexOf('/')), rest = k => k.slice(k.indexOf('/') + 1);
+  /** who = { type: 'user', id, lv, places } or { type: 'staff', id, p } or { type: 'kiosk', p } */
+  const rights = (C, w) => ({ sup: w.type === 'user', mgr: w.type === 'user' && w.lv >= 2, set: w.type === 'user' && w.lv >= 3, pay: w.type === 'user' && (w.lv >= 3 || w.lv === 2 && !!C.mgrPay) });
+  const inPlace = (s, p) => !!s && (s.place === p || s.place === 'all');
+  /** The part of a record this person may see, or null. */
+  const show = (R, w, k, v) => {
+    const g = kind(k);
+    if (w.type === 'staff') { if (g === 'emp') { const o = Object.assign({}, v); delete o.code; return o; } return g === 'slip' ? (v.c ? { c: v.c } : null) : g === 'pay' ? null : v; }
+    if (g === 'slip' || g === 'pay') return R.pay ? v : null;
+    if (g === 'emp') { if (R.pay) return v; const o = Object.assign({}, v, { pin: v.code ? 1 : 0 }); delete o.pay; delete o.code; return R.mgr ? o : { start: v.start, end: v.end }; }
+    if (g === 'leave' && !R.mgr && v.by !== w.id) { const o = Object.assign({}, v); delete o.why; delete o.ph; delete o.tel; return o; }
+    return v;
+  };
+  /**
+   * One request from the page.
+   * box = { all() → [[key, value]], get(key), put([[key, value|null]]), staff() → list, sched(p) → { sched, pub }, now: { d, m, s }, newCode(), putStaff(row) → id, miss(sid, 1 wrong | -1 right) → true when locked }
+   */
+  const api = (q, w, box) => {
+    const C = conf(box.get('set/main')), R = rights(C, w), S = box.staff(), by = {}; S.forEach(s => { by[s.id] = s; });
+    const p = w.type === 'user' ? String(q.p) : w.p, now = box.now; if (w.type === 'user' && !w.places.includes(p)) stop('PLACE');
+    const sidOf = (k, v) => { const g = kind(k); return g === 'emp' ? rest(k) : g === 'att' || g === 'slip' ? rest(k).slice(8) : g === 'leave' || g === 'ot' ? v.s : ''; };
+    const att = sid => ym => box.get('att/' + ym + '_' + sid);
+
+    if (q.a === 'load') {
+      if (w.type === 'kiosk') return { now, place: p, pho: C.pho, staff: S.filter(s => s.on && inPlace(s, p)).map(s => ({ id: s.id, d: s.d, n: s.n, in: (openAt(att(s.id), now) || {}).i || '', code: (box.get('emp/' + s.id) || {}).code ? 1 : 0 })) };
+      const ym = /^\d{4}-\d\d$/.test(q.ym) ? q.ym : monthOf(C, now.d), months = [addM(ym, -1), ym], a = months[0] + '-01', b = add(addM(ym, 1) + '-01', -1), year = (+now.d.slice(0, 4) - 1) + '-01-01', mine = w.type === 'staff';
+      const rows = []; box.all().forEach(([k, v]) => {
+        const g = kind(k); if (g === 'set' || !v) return; const sid = sidOf(k, v);
+        if (mine ? sid !== w.id : g === 'pay' ? rest(k).slice(8) !== p : !inPlace(by[sid], p)) return;
+        if (g === 'att' && !months.includes(rest(k).slice(0, 7))) return; if ((g === 'slip' || g === 'pay') && !mine && !months.includes(rest(k).slice(0, 7))) return;
+        if (g === 'ot' && v.st !== 'wait' && (v.d < a || v.d > b)) return; if (g === 'leave' && v.st !== 'wait' && v.to < year) return;
+        const o = show(R, w, k, v); if (o) rows.push([k, o]);
+      });
+      const out = { rows, set: box.get('set/main') || {}, r: R, months, now };
+      if (mine) { const s = by[w.id], g = box.sched(p), ok = {}; Object.keys(g.sched).forEach(d => { if (g.pub[d] && d >= a && g.sched[d][w.id]) ok[d] = { [w.id]: g.sched[d][w.id] }; }); out.sched = ok; out.me = { id: s.id, d: s.d, n: s.n, head: s.head }; out.place = p; }
+      return out;
+    }
+
+    if (q.a === 'punch') {
+      if (q.way !== 'i' && q.way !== 'o') stop('BAD'); let sid = w.id, more = { v: 'p' };
+      if (w.type === 'kiosk') {
+        sid = String(q.s); if (!by[sid] || !by[sid].on || !inPlace(by[sid], p)) stop('NONE'); const e = box.get('emp/' + sid) || {};
+        if (!e.code) stop('NOCODE'); if (box.miss(sid)) stop('LOCKED'); if (String(q.pin) !== String(e.code).slice(-4)) { box.miss(sid, 1); stop('CODE'); } box.miss(sid, -1); more = { v: 'k' };
+      } else if (w.type === 'staff') {
+        if (C.own === 'no') stop('OWN');
+        if (C.own === 'gps') { const g = C.geo[p]; if (!g || g.la == null) stop('NOGEO'); const la = Number(q.la), lo = Number(q.lo); if (!isFinite(la) || !isFinite(lo) || q.la == null) stop('NOPOS'); const m = metres(g, { la, lo }); if (m > (+g.r || 150) + Math.min(100, Math.max(0, Number(q.ac) || 0))) stop('FAR', { m }); more.l = m; }
+      } else stop('DENIED');
+      if (C.pho) { if (!q.ph) stop('PHOTO'); more.p = q.ph; }
+      const plan = box.sched(by[sid].place === 'all' ? p : by[sid].place, [now.d, add(now.d, -1)]).sched, r = punch(att(sid), now, q.way, d => (plan[d] || {})[sid], more);
+      if (!r.same) box.put([['att/' + r.d.slice(0, 7) + '_' + sid, Object.assign({}, att(sid)(r.d.slice(0, 7)), { [r.d.slice(8)]: r.rec })]]);
+      return { ok: 1, d: r.d, at: hhmm(now.m), way: q.way, s: sid, n: by[sid].n, rows: w.type === 'staff' ? [['att/' + r.d.slice(0, 7) + '_' + sid, att(sid)(r.d.slice(0, 7))]] : [] };
+    }
+    if (w.type === 'kiosk') stop('DENIED');
+
+    if (q.a === 'save') {
+      const bad = [], put = [], rows = [], now1 = {};
+      (Array.isArray(q.ops) ? q.ops : []).slice(0, 200).forEach(o => {
+        const k = String(o && o[0]), op = o && o[1]; if (!KEY.test(k) || !isObj(op)) return bad.push(k);
+        const cur = k in now1 ? now1[k] : box.get(k) || null; if (kind(k) === 'emp' && 'v' in op) op.m = 1; if (cur == null && !('v' in op)) return bad.push(k);
+        let next = applyOp(cur, op); next = may(k, cur, next); if (next === undefined) return bad.push(k);
+        now1[k] = next; put.push([k, next]);
+      });
+      if (put.length) box.put(put); Object.keys(now1).forEach(k => { const v = now1[k] && show(R, w, k, now1[k]); rows.push([k, v || null]); });
+      return { rows, bad, set: 'set/main' in now1 ? now1['set/main'] : undefined };
+    }
+    /** The record as it will be stored, or undefined when this person may not make the change. */
+    function may(k, cur, next) {
+      const g = kind(k), sid = next || cur ? sidOf(k, next || cur) : '', staff = by[sid], same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+      if (g === 'set') return R.set && isObj(next) ? next : undefined;
+      if (g === 'pay') return R.pay && w.places.includes(rest(k).slice(8)) ? next && Object.assign({}, next, { by: w.id, at: now.s }) : undefined;
+      if (!staff || cur && sidOf(k, cur) !== sid) return undefined;
+      if (w.type === 'staff' ? sid !== w.id : !w.places.some(q2 => inPlace(staff, q2))) return undefined;
+      if (g === 'slip') return R.pay ? next : undefined;
+      if (g === 'emp') { if (!R.mgr || !next) return undefined; if (!R.pay && !(same((cur || {}).pay, next.pay) && same((cur || {}).code, next.code))) return undefined; if (!same((cur || {}).code, next.code)) return undefined; delete next.pin; return next; }
+      if (g === 'att') {
+        if (!R.mgr || !next) return undefined; const out = {};
+        for (const d of Object.keys(next)) {
+          if (!/^\d\d$/.test(d)) return undefined; const was = (cur || {})[d], n = next[d]; if (same(was, n)) { out[d] = was; continue; }
+          if (!isObj(n) || !Array.isArray(n.w) || n.w.length > 4 || n.w.some(x => !isObj(x) || x.i && min(x.i) == null || x.o && min(x.o) == null || !x.i && !x.o)) return undefined;
+          const old = ((was || {}).w || []).map(x => (x.i || '–') + ' ' + (x.o || '–')).join(', ');
+          out[d] = { w: n.w.map((x, i) => { const y = ((was || {}).w || [])[i] || {}, z = {}; ['i', 'o'].forEach(c => { if (!x[c]) return; z[c] = x[c]; if (x[c] === y[c]) ['v', 'p', 'l'].forEach(m => { if (y[c + m] != null) z[c + m] = y[c + m]; }); else z[c + 'v'] = 'm'; }); if (x.x) z.x = 1; return z; }), n: String(n.n || '').slice(0, 300), e: ((was || {}).e || []).concat({ by: w.id, at: now.s, was: old }).slice(-8) };
+        }
+        return Object.keys(cur || {}).some(d => !(d in out)) ? undefined : out;
+      }
+      /* Leave and overtime: anyone here may ask, a manager decides, and every step is signed by this side. */
+      if (!next) return undefined; const ST = ['wait', 'ok', 'no', 'off'], own = w.type === 'staff' ? sid === w.id : !!cur && cur.by === w.id;
+      if (!ST.includes(next.st)) return undefined;
+      if (g === 'leave' && !(isDay(next.from) && isDay(next.to) && next.from <= next.to && gap(next.from, next.to) < 200 && C.lt.some(x => x.k === next.k) && +next.days >= 0)) return undefined;
+      if (g === 'ot' && !(isDay(next.d) && min(next.a) != null && min(next.b) != null && next.a !== next.b)) return undefined;
+      if (!R.mgr) { if (!cur ? next.st !== 'wait' : !(own && cur.st === 'wait' && next.st === 'off' && same(Object.assign({}, cur, { st: 0 }), Object.assign({}, next, { st: 0 })))) return undefined; }
+      const o = Object.assign({}, next, { by: cur ? cur.by : w.id, at: cur ? cur.at : now.s, hist: (cur || {}).hist || [] }); if (!cur || cur.st !== next.st) o.hist = o.hist.concat({ a: next.st, by: w.id, at: now.s, n: String(next.note || '').slice(0, 300) }); return o;
+    }
+
+    if (q.a === 'code') { if (!R.pay) stop('DENIED'); const s = by[String(q.s)]; if (!inPlace(s, p)) stop('NONE'); const k = 'emp/' + s.id, v = Object.assign({}, box.get(k), { code: box.newCode() }); box.put([[k, v]]); return { rows: [[k, v]] }; }
+    if (q.a === 'staff') {
+      if (!R.mgr) stop('DENIED'); const x = q.row || {}, cur = x.id ? by[x.id] : null, t = s => String(s || '').replace(/^[\s=+@-]+/, '').trim().slice(0, 60), n = (x.n || []).slice(0, 3).map(t), place = String(x.place);
+      if (x.id && !cur || !n.some(Boolean)) stop('BAD'); if (cur && !w.places.some(z => inPlace(cur, z))) stop('PLACE'); if (!(place === 'all' ? w.places.length > 1 : w.places.includes(place))) stop('PLACE');
+      const id = box.putStaff({ id: cur ? cur.id : '', n: [0, 1, 2].map(i => n[i] || ''), d: String(x.d), place, head: !!x.head, on: !!x.on }); return { id };
+    }
+    return stop('BAD');
+  };
+  return { DEF, two, isDay, min, hhmm, add, gap, range, addM, conf, shift, holiday, leaveType, period, monthOf, day, overtime, sheet, wage, taxOf, leaveDays, served, balance, roster, metres, openAt, punch, rights, inPlace, api, KEY, kind };
+})();
 
 /* The page, one string for each line. */
 const PAGE = [
@@ -444,6 +832,25 @@ const PAGE = [
 ".sM{background:#F6D98F;color:#4a3300}.sA{background:#BFD9E8;color:#133a50}.sN{background:#2A3350;color:#fff}.sO{color:var(--mut)}.sL{background:var(--bad-s);color:#8A2414}.key i.sh{width:32px;height:26px}",
 "",
 ".pic{display:block;width:100%;height:auto;margin-top:12px;border:1px solid var(--line)}",
+"/* people: files, times, leave, pay */",
+".info.gap{margin-bottom:16px}.chips.scroll{flex-wrap:nowrap;scrollbar-width:none}.chip .bn{margin-left:2px}.busy .btn,.busy .pk{pointer-events:none;opacity:.6}",
+".mnav{display:flex;align-items:center;gap:4px}.mnav b{min-width:150px;text-align:center;font-size:17px;line-height:1.25}.mnav small{display:block;font-weight:500}",
+".rq{display:grid;width:100%;grid-template-columns:auto 1fr auto;gap:6px 14px;align-items:center;padding:11px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left}.rq:last-of-type{border-bottom:0}.rqi{color:var(--acc-i)}.rqt{line-height:1.4;font-size:15px}.rqt small{margin-left:8px}.rqt>span{display:block}.pg>.mut{margin-bottom:12px}",
+".brd{columns:2;column-gap:34px}.brd>div{break-inside:avoid;margin-bottom:16px}.brd h3,.pks p{color:var(--acc-i);font-weight:600}.mor{color:var(--warn)!important}.otb{width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;padding:5px 0}.otb small{display:block}.bar.over i{background:var(--bad)}",
+".hrt th,.hrt td{padding:7px 10px;white-space:nowrap}.hrt .name{text-align:left;min-width:150px;white-space:normal;line-height:1.35;position:sticky;left:0;background:var(--panel)}.hrt thead th:not(.name){text-align:right}.hrt tfoot td,.hrt tfoot th{font-weight:700;border-bottom:0}.hrt .lnk{text-align:left;min-height:40px;line-height:1.3}.inh{padding:12px 8px 0}.tmz{text-align:right;line-height:1.35}.rw .tmz small{display:block}",
+".ebar{display:grid;grid-template-columns:1fr minmax(150px,210px) auto auto;gap:10px;margin-bottom:16px;align-items:center}.emps{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:10px}.emp{display:flex;gap:14px;align-items:center;text-align:left;border:0;background:var(--panel);border-radius:var(--r);padding:13px 16px;min-height:92px}.emp:hover{box-shadow:inset 0 0 0 1px var(--deep)}.emp>span:last-child{display:grid;line-height:1.35}",
+".av{display:grid;place-items:center;flex:none;width:54px;height:54px;border-radius:50%;background:var(--deep2);color:var(--on);font-weight:700;font-size:21px;overflow:hidden}.av img{width:100%;height:100%;object-fit:cover}[data-p=davoni] .av{border-radius:var(--rs)}",
+"details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;gap:8px}details>summary::before{content:\"\";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none;margin-right:2px}details[open]>summary::before{transform:rotate(45deg)}.db details{border-top:1px solid var(--line);padding-top:4px}.db details>*+*{margin-top:12px}.iss{padding:8px 20px}.iss summary .ic{color:var(--warn)}.iss .pl{padding-bottom:10px}.okl{margin-bottom:12px}.okl .ic{color:var(--ok)}",
+".g2.pr{grid-template-columns:1fr 1fr}.codeb{font-size:30px;letter-spacing:.06em}.codeb b{background:var(--acc);color:var(--deep);padding:2px 10px;border-radius:var(--rs)}.pks{max-height:260px;overflow-y:auto;border:1px solid var(--line);border-radius:var(--rs);padding:8px 14px}.arch{opacity:.6}",
+".slip .rw{min-height:40px}.slip .sum{border-top:2px solid var(--deep2);font-weight:700}.slip .net{font-size:19px;color:var(--ink);background:var(--soft);padding-inline:12px;border-radius:var(--rs)}.adj{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:10px;align-items:end;margin-bottom:10px}",
+".shs{padding:10px 0;border-bottom:1px solid var(--line)}.shs>p{display:flex;align-items:center;gap:8px;min-height:44px}.shr{display:grid;grid-template-columns:44px minmax(108px,150px) auto minmax(108px,150px) 74px auto;gap:8px;align-items:center;justify-content:start;margin-bottom:8px}.shr .sh{margin:0}.card .acts:not(.rq .acts,.ch .acts){margin-top:12px}.card .acts select{width:auto;min-width:180px}",
+".taxs{display:grid;gap:8px;margin-top:8px;max-width:460px}.taxs div{display:grid;grid-template-columns:64px 1fr 84px 20px;gap:8px;align-items:center}.taxs input{text-align:right}.card .g3+:is(.g3,.mut),.card .mut+.g3{margin-top:12px}.net1{display:none!important}body:has(.savebar) .fab{display:none}.savebar{position:sticky;bottom:0;z-index:5;display:flex;justify-content:flex-end;gap:10px;background:var(--bg);padding:12px 0}",
+"/* own page and house clock */",
+".self{max-width:760px}.self h1{margin-bottom:16px}.punch{background:var(--deep);color:var(--on);border-radius:var(--r);padding:24px 20px;text-align:center;display:grid;gap:8px;justify-items:center;margin-bottom:16px}.clk{font-size:54px;line-height:1.1;font-weight:700}.go1{background:var(--acc);border-color:var(--acc);color:var(--deep);min-height:64px;min-width:min(100%,300px);font-size:20px;margin-top:8px}.punch.on .go1{background:var(--on);border-color:var(--on)}.punch .lnk{color:var(--on);opacity:.85}.since{color:var(--acc);font-weight:600}.mut2{opacity:.85;max-width:34em}.punch .phr{margin:0}.punch .btn.photo{color:var(--ink)}",
+".shx{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.shx div{display:grid;justify-items:center;gap:4px;padding:8px 2px;border-radius:var(--rs);text-align:center}.shx small{font-size:12.5px;line-height:1.3}.shx .now{background:var(--soft)}.shx .sh{margin:0}.bal{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:12px 0}.bal div{display:grid;line-height:1.35}.bal b{font-size:26px}",
+".kdeps{columns:2 400px;column-gap:30px;margin-top:16px}.kdeps section{break-inside:avoid;padding-bottom:16px}.kio h2{margin:0 0 8px;color:var(--acc-i);font-size:17px}.kioh{display:flex;align-items:center;gap:12px 34px;flex-wrap:wrap}.kng{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}.kn{display:grid;align-content:center;gap:2px;min-height:78px;text-align:left;border:1px solid var(--line);border-radius:var(--rs);background:var(--panel);padding:10px 16px;line-height:1.3}.kn b{font-size:17px}.kn.on{background:var(--deep2);border-color:var(--deep2);color:var(--on)}.kn.on small{color:var(--acc)}",
+".ctr{text-align:center;justify-content:center}.dots{display:flex;justify-content:center;gap:14px}.dots i{width:18px;height:18px;border-radius:50%;border:2px solid var(--deep)}.dots .f{background:var(--deep)}.pad{display:grid;grid-template-columns:repeat(3,88px);gap:10px;justify-content:center}.pk{min-height:62px;border:1px solid var(--line);border-radius:var(--rs);background:#fff;font-size:24px;font-weight:600;display:grid;place-items:center}.pk:active{background:var(--soft)}.kdone{display:grid;justify-items:center;gap:6px;padding:26px 0;text-align:center}.kdone .ic{width:64px;height:64px;color:var(--ok)}.kdone b{font-size:44px;line-height:1.2}.kdone p{font-size:19px;font-weight:600}",
+"",
 "/* dialog, toast, chat, foot */",
 "dialog{border:0;padding:0;color:var(--ink);background:var(--panel);width:min(560px,calc(100vw - 24px));max-height:min(88vh,860px);border-radius:calc(var(--r)*1.1);flex-direction:column;overflow:hidden}dialog[open]{display:flex}dialog.wide{width:min(860px,calc(100vw - 24px))}dialog::backdrop{background:#0a1420a6}",
 ".dh{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 12px 12px 22px;background:var(--deep);color:var(--on)}.db{padding:18px 22px;overflow-y:auto;display:grid;gap:14px;align-content:start;flex:1}.df{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;padding:12px 22px;border-top:1px solid var(--line)}.db .li{background:var(--bg);margin:0}.db .acts{margin-top:8px}",
@@ -459,11 +866,12 @@ const PAGE = [
 "@media(max-width:1080px){.who{display:none}.lanes{grid-template-columns:1fr 1fr}.lane:last-child{grid-column:1/-1}.topin{flex-wrap:wrap;gap:10px 14px}.props{order:3;width:100%}.props button{flex:1;justify-content:center}}",
 "@media(max-width:820px){",
 ".tabs{display:none}.bot{position:fixed;z-index:18;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}.bot button{position:relative;display:grid;justify-items:center;align-content:center;gap:2px;min-height:64px;border:0;background:none;font-size:13px;font-weight:600;line-height:1.25;color:var(--mut);padding:6px 2px}.bot .ic{width:24px;height:24px}.bot [aria-current]{color:var(--deep);box-shadow:inset 0 3px 0 var(--acc-i)}.bot .bn{position:absolute;top:4px;left:calc(50% + 6px)}body:has(.ffoot) .bot{display:none}",
-".fab{bottom:80px;right:14px;padding:8px;width:54px;height:54px;justify-content:center}.fab span{display:none}.foot{padding-bottom:150px}.lo{display:none}.toast{bottom:150px}",
+".savebar{bottom:calc(66px + env(safe-area-inset-bottom,0px))}.fab{bottom:80px;right:14px;padding:8px;width:54px;height:54px;justify-content:center}.fab span{display:none}.foot{padding-bottom:150px}.lo{display:none}.toast{bottom:150px}",
 ".hl{gap:8px}.hl-m{height:34px}.hl-w{height:26px}.hl-full{height:54px}.props button{font-size:14px;white-space:nowrap;padding:4px 6px;gap:5px}.pm{width:26px}.hs{position:static;height:170px}.hs::after{display:none}.ht{width:auto;padding-block:20px 24px}.hero{display:flex;flex-direction:column}",
 ".info.two,.lanes{grid-template-columns:1fr}.dbar{grid-template-columns:1fr 1fr}.srch{grid-column:1/-1}.phs b{font-size:14px}",
 "}",
 "@media(max-width:600px){",
+".k5{grid-template-columns:repeat(6,1fr)}.k5 div{grid-column:span 2;padding:12px 14px}.k5 div:nth-child(n+4){grid-column:span 3}.rq .acts{grid-column:1/-1;justify-content:flex-end}.brd{columns:1}.ebar{grid-template-columns:1fr 1fr}.adj{grid-template-columns:1fr 1fr}.adj>:first-child{grid-column:1/-1}.net1{display:block!important;color:var(--ink)!important}.kpay b{font-size:21px}.shr{grid-template-columns:36px 1fr auto 1fr}.shr .brk{grid-column:2}.shr small{grid-column:3/-1}.shx{grid-template-columns:repeat(4,1fr)}.hrt .name{min-width:118px}.kng{grid-template-columns:1fr 1fr}",
 ".login{grid-template-columns:1fr;grid-template-rows:1fr 1fr auto;min-height:100svh}.lp{min-height:176px}.lp .scene{opacity:.38}.lpick{padding-top:18px;gap:8px}.llogo{height:98px}.lgo{padding:3px 14px;font-size:14.5px}.lcard{position:relative;left:0;bottom:0;transform:none;width:100%;border-radius:calc(var(--r)*1.2) calc(var(--r)*1.2) 0 0;margin-top:-18px;padding:20px 18px 26px;box-shadow:none}",
 ".card{padding:16px}.it,.it.au{grid-template-columns:1fr}.sc button{flex:1;width:auto}.ms{grid-template-columns:1fr auto}.ms>div:first-child{grid-column:1/-1}.sg4{grid-template-columns:1fr 1fr}.scale{grid-template-columns:repeat(3,1fr)}.cp dl{grid-template-columns:1fr 1fr}.phs{grid-template-columns:1fr 1fr;row-gap:14px}.tools{grid-template-columns:1fr 1fr}.al{flex-wrap:wrap}.al>div{flex:1 1 70%}.al .btn{width:100%}.pu{grid-template-columns:1fr 140px}.pu .ps{grid-column:2}.ffoot .big{padding-inline:16px;white-space:nowrap;flex:none}.db{padding:16px}.df .btn{flex:1}.sch .name,.heat .name{min-width:104px;max-width:112px}i.sh{width:34px}.sch th,.sch td{padding:3px 1px}.np{padding:4px 10px}.shb{padding:5px 1px}.tr{gap:2px}.top .seg button{padding:4px 9px;min-width:38px}.name{position:sticky;left:0;background:var(--panel);z-index:1}",
 "}",
@@ -1427,6 +1835,398 @@ const PAGE = [
 "`).map(l => { const i = l.indexOf('='); return [l.slice(0, i), l.slice(i + 1).split('|')]; }));",
 "</script>",
 "<script>",
+"/* Wording of the people pages, one line per phrase: key=Thai|Lao|English. */",
+"Object.assign(T, Object.fromEntries(rows(String.raw`",
+"tab_hr=HR|HR|HR",
+"hrT=พนักงานและเงินเดือน|ພະນັກງານ ແລະ ເງິນເດືອນ|Staff and pay",
+"ht_now=วันนี้|ມື້ນີ້|Today",
+"ht_emp=แฟ้มพนักงาน|ແຟ້ມພະນັກງານ|Employee files",
+"ht_time=เวลาทำงาน|ເວລາເຮັດວຽກ|Work times",
+"ht_leave=การลา|ການລາພັກ|Leave",
+"ht_ot=โอที|ໂອທີ|Overtime",
+"ht_pay=เงินเดือน|ເງິນເດືອນ|Pay",
+"ht_set=ตั้งค่า|ຕັ້ງຄ່າ|Rules",
+"hPrevM=เดือนก่อน|ເດືອນກ່ອນ|Previous month",
+"hNextM=เดือนถัดไป|ເດືອນຕໍ່ໄປ|Next month",
+"hNoPaper=ลา (ไม่มีใบลา)|ລາ (ບໍ່ມີໃບລາ)|Leave without a request",
+"hHalf=ครึ่งวัน|ເຄິ່ງມື້|half day",
+"hNoShift=ยังไม่มีกะ|ຍັງບໍ່ມີກະ|No shift set",
+"hs_plan=ตามตาราง|ຕາມຕາຕະລາງ|Planned",
+"hs_none=ไม่มีกะ|ບໍ່ມີກະ|No shift",
+"hs_off=วันหยุด|ວັນພັກ|Day off",
+"hs_leave=ลา|ລາ|Leave",
+"hs_hol=วันหยุดราชการ|ວັນພັກລັດຖະການ|Public holiday",
+"hs_abs=ขาดงาน|ຂາດວຽກ|Absent",
+"hs_notin=ยังไม่เข้างาน|ຍັງບໍ່ເຂົ້າວຽກ|Not in yet",
+"hs_in=กำลังทำงาน|ກຳລັງເຮັດວຽກ|At work",
+"hs_ok=ครบเวลา|ຄົບເວລາ|Full shift",
+"hs_late=มาสาย|ມາຊ້າ|Late",
+"hs_early=ออกก่อนเวลา|ອອກກ່ອນເວລາ|Left early",
+"hs_noin=ไม่ได้ลงเวลาเข้า|ບໍ່ໄດ້ລົງເວລາເຂົ້າ|No time in",
+"hs_noout=ไม่ได้ลงเวลาออก|ບໍ່ໄດ້ລົງເວລາອອກ|No time out",
+"hs_rest=ทำงานวันหยุด|ເຮັດວຽກວັນພັກ|Worked a day off",
+"hs_free=เข้างานไม่มีกะ|ເຂົ້າວຽກບໍ່ມີກະ|Worked with no shift",
+"hMin={0} นาที|{0} ນາທີ|{0} min",
+"hHours={0} ชม.|{0} ຊມ.|{0} h",
+"hDaysN={0} วัน|{0} ມື້|{0} day{s}",
+"hq_wait=รออนุมัติ|ລໍອະນຸມັດ|Waiting",
+"hq_ok=อนุมัติแล้ว|ອະນຸມັດແລ້ວ|Approved",
+"hq_no=ไม่อนุมัติ|ບໍ່ອະນຸມັດ|Refused",
+"hq_off=ยกเลิกแล้ว|ຍົກເລີກແລ້ວ|Cancelled",
+"hRefuse=ไม่อนุมัติ|ບໍ່ອະນຸມັດ|Refuse",
+"hApprove=อนุมัติ|ອະນຸມັດ|Approve",
+"hOpen=เปิดดู|ເປີດເບິ່ງ|Open",
+"hkIn=กำลังทำงาน|ກຳລັງເຮັດວຽກ|At work",
+"hkLate=มาสาย|ມາຊ້າ|Late",
+"hkMiss=ยังไม่มา|ຍັງບໍ່ມາ|Not in",
+"hkOff=วันหยุด|ວັນພັກ|Day off",
+"hkLeave=ลา|ລາ|Leave",
+"hSchAsk={1} ส่งตาราง {0} มาให้อนุมัติ|{1} ສົ່ງຕາຕະລາງ {0} ມາໃຫ້ອະນຸມັດ|{1} sent the schedule for {0} for approval",
+"hCheckIt=ตรวจดู|ກວດເບິ່ງ|Check",
+"hWaitMe=รอคุณอนุมัติ|ລໍທ່ານອະນຸມັດ|Waiting for your approval",
+"hWaitMgr=รอผู้จัดการอนุมัติ|ລໍຜູ້ຈັດການອະນຸມັດ|Waiting for the manager",
+"hWaitN=คำขอลาและโอที {0} รายการรออนุมัติ|ຄຳຂໍລາ ແລະ ໂອທີ {0} ລາຍການລໍອະນຸມັດ|{0} leave or overtime request{s} to approve",
+"hWaitNs=เปิดหน้าพนักงาน|ເປີດໜ້າພະນັກງານ|Open the staff page",
+"hFix=เวลาที่ต้องแก้|ເວລາທີ່ຕ້ອງແກ້|Times to correct",
+"hFixS=ลงเวลาไม่ครบ กดเพื่อใส่เวลาที่ถูกต้อง|ລົງເວລາບໍ່ຄົບ ກົດເພື່ອໃສ່ເວລາທີ່ຖືກຕ້ອງ|A time is missing. Press to enter the right one",
+"hMore=อยู่เกินกะ ยังไม่ได้อนุมัติโอที|ຢູ່ເກີນກະ ຍັງບໍ່ໄດ້ອະນຸມັດໂອທີ|Stayed past the shift, overtime not approved",
+"hMoreS=เวลาเหล่านี้จะไม่ถูกจ่ายจนกว่าจะอนุมัติ|ເວລາເຫຼົ່ານີ້ຈະບໍ່ຖືກຈ່າຍຈົນກວ່າຈະອະນຸມັດ|These hours are not paid until you approve them",
+"hBoard=พนักงานทุกคนวันนี้|ພະນັກງານທຸກຄົນມື້ນີ້|Everyone today",
+"hLvDates=วันที่ลา|ວັນທີລາ|Dates",
+"hLvUse=ใช้วันลา|ໃຊ້ມື້ລາ|Leave days used",
+"hLvLeft=สิทธิ์คงเหลือ|ສິດທີ່ເຫຼືອ|Entitlement left",
+"hNoLimit=ไม่จำกัด|ບໍ່ຈຳກັດ|No limit",
+"hLeftOf=เหลือ {0} จาก {1} วัน|ເຫຼືອ {0} ຈາກ {1} ມື້|{0} of {1} days left",
+"hLvPaid=จ่ายค่าจ้าง|ຈ່າຍຄ່າແຮງ|Paid at",
+"hCert=ใบรับรองแพทย์|ໃບຢັ້ງຢືນແພດ|Medical certificate",
+"hYes=มีแล้ว|ມີແລ້ວ|Attached",
+"hNoYet=ยังไม่มี|ຍັງບໍ່ມີ|Not yet",
+"hCover=ผู้ทำงานแทน|ຜູ້ເຮັດວຽກແທນ|Covered by",
+"hTel=โทรศัพท์|ໂທລະສັບ|Phone",
+"hwEarly=ใช้สิทธิ์ได้เมื่อทำงานครบ {0} เดือน|ໃຊ້ສິດໄດ້ເມື່ອເຮັດວຽກຄົບ {0} ເດືອນ|Starts after {0} month{s} of work",
+"hwOver=ลาเกินสิทธิ์ที่เหลือ|ລາເກີນສິດທີ່ເຫຼືອ|More days than the entitlement left",
+"hwEmpty=วันที่ {0} แผนก{1}จะไม่มีคนเข้ากะ|ວັນທີ {0} ພະແນກ{1}ຈະບໍ່ມີຄົນເຂົ້າກະ|On {0} nobody would be on shift in {1}",
+"hOtWhen=วันและเวลา|ວັນ ແລະ ເວລາ|Date and time",
+"hOtAsk=ขอ|ຂໍ|Requested",
+"hClocked=เวลาที่ลงไว้|ເວລາທີ່ລົງໄວ້|Clocked",
+"hOtPaid=นับจ่าย|ນັບຈ່າຍ|Counted for pay",
+"hOtMonth=โอทีสะสมเดือนนี้ (ชม.)|ໂອທີສະສົມເດືອນນີ້ (ຊມ.)|Overtime this month (h)",
+"hwOtDay=เกิน {0} ชั่วโมงต่อวัน|ເກີນ {0} ຊົ່ວໂມງຕໍ່ມື້|More than {0} hours in a day",
+"hwOtMonth=รวมแล้วเกิน {0} ชั่วโมงต่อเดือน ต้องขออนุญาตกรมแรงงานก่อน|ລວມແລ້ວເກີນ {0} ຊົ່ວໂມງຕໍ່ເດືອນ ຕ້ອງຂໍອະນຸຍາດພະແນກແຮງງານກ່ອນ|Over {0} hours this month. The labour office must permit it first",
+"hTakeBack=ถอนคำขอ|ຖອນຄຳຂໍ|Withdraw",
+"hCancel=ยกเลิกคำอนุมัติ|ຍົກເລີກການອະນຸມັດ|Cancel the approval",
+"hOkDone=อนุมัติแล้ว|ອະນຸມັດແລ້ວ|Approved",
+"hNoDone=แจ้งไม่อนุมัติแล้ว|ແຈ້ງບໍ່ອະນຸມັດແລ້ວ|Refused",
+"hOffDone=ยกเลิกแล้ว|ຍົກເລີກແລ້ວ|Cancelled",
+"hSent=ส่งคำขอแล้ว|ສົ່ງຄຳຂໍແລ້ວ|Request sent",
+"hTimeS=กดชื่อเพื่อดูและแก้เวลาทีละวัน|ກົດຊື່ເພື່ອເບິ່ງ ແລະ ແກ້ເວລາເທື່ອລະມື້|Press a name to see and correct each day",
+"hcWork=วันทำงาน|ວັນເຮັດວຽກ|Days worked",
+"hcHours=ชั่วโมง|ຊົ່ວໂມງ|Hours",
+"hcLate=สาย|ຊ້າ|Late",
+"hcAbs=ขาด|ຂາດ|Absent",
+"hcFix=ต้องแก้|ຕ້ອງແກ້|To correct",
+"hTotal=รวม|ລວມ|Total",
+"hExtra=เกินกะ {0} ชม.|ເກີນກະ {0} ຊມ.|{0} h past the shift",
+"hSheetT=ใบลงเวลาทำงาน|ໃບລົງເວລາເຮັດວຽກ|Timesheet",
+"hDate=วันที่|ວັນທີ|Date",
+"hShiftT=กะ|ກະ|Shift",
+"hState=สถานะ|ສະຖານະ|Status",
+"hSignStaff=พนักงาน|ພະນັກງານ|Employee",
+"hv_k=ลงเวลาที่เครื่องลงเวลา|ລົງເວລາທີ່ເຄື່ອງລົງເວລາ|Clocked on the house device",
+"hv_p=ลงเวลาจากโทรศัพท์ตัวเอง|ລົງເວລາຈາກໂທລະສັບຕົນເອງ|Clocked on own phone",
+"hv_m=ผู้จัดการใส่เวลา|ຜູ້ຈັດການໃສ່ເວລາ|Entered by a manager",
+"hFixWhy=เหตุผลที่แก้|ເຫດຜົນທີ່ແກ້|Reason for the change",
+"hFound=อยู่เกินกะ {0} รวม {1} ชม.|ຢູ່ເກີນກະ {0} ລວມ {1} ຊມ.|Stayed past the shift {0}, {1} h",
+"hApproveOt=อนุมัติเป็นโอที|ອະນຸມັດເປັນໂອທີ|Approve as overtime",
+"hEdits=แก้ไขมาแล้ว {0} ครั้ง|ແກ້ໄຂມາແລ້ວ {0} ຄັ້ງ|Changed {0} time{s}",
+"hEmpty=ไม่มีเวลา|ບໍ່ມີເວລາ|No times",
+"hIn=เข้างาน|ເຂົ້າວຽກ|In",
+"hOut=ออกงาน|ອອກວຽກ|Out",
+"hAddPair=เพิ่มช่วงเวลา|ເພີ່ມຊ່ວງເວລາ|Add another period",
+"hFromClock=อนุมัติจากเวลาที่ลงไว้|ອະນຸມັດຈາກເວລາທີ່ລົງໄວ້|Approved from the clock times",
+"hlSoon=กำลังจะลา|ກຳລັງຈະລາ|Coming up",
+"hLvNew=ขอลา|ຂໍລາພັກ|Request leave",
+"hNoReq=ไม่มีคำขอ|ບໍ່ມີຄຳຂໍ|No requests",
+"hBal=วันลาที่ใช้ในปี {0}|ມື້ລາທີ່ໃຊ້ໃນປີ {0}|Leave used in {0}",
+"hBalS=ใช้ไปแล้ว / สิทธิ์ทั้งปี|ໃຊ້ໄປແລ້ວ / ສິດທັງປີ|Used / entitlement for the year",
+"hTypes=ประเภทการลา|ປະເພດການລາ|Kinds of leave",
+"hTypeNew=เพิ่มประเภทการลา|ເພີ່ມປະເພດການລາ|Add a kind of leave",
+"hPerYear={0} วันต่อปี|{0} ມື້ຕໍ່ປີ|{0} day{s} a year",
+"hPaidN=จ่าย {0}%|ຈ່າຍ {0}%|Paid at {0}%",
+"hAfterM=หลังทำงาน {0} เดือน|ຫຼັງເຮັດວຽກ {0} ເດືອນ|After {0} month{s}",
+"hCal=นับวันหยุดด้วย|ນັບວັນພັກນຳ|Days off count too",
+"hOffT=ไม่ใช้แล้ว|ບໍ່ໃຊ້ແລ້ວ|Not in use",
+"hlDays=สิทธิ์ต่อปี (วัน) 0 = ไม่จำกัด|ສິດຕໍ່ປີ (ມື້) 0 = ບໍ່ຈຳກັດ|Days a year, 0 = no limit",
+"hlPay=จ่ายค่าจ้าง (%)|ຈ່າຍຄ່າແຮງ (%)|Paid at (%)",
+"hlSm=ใช้ได้หลังทำงาน (เดือน)|ໃຊ້ໄດ້ຫຼັງເຮັດວຽກ (ເດືອນ)|Starts after (months)",
+"hlCert=ต้องมีใบรับรองแพทย์|ຕ້ອງມີໃບຢັ້ງຢືນແພດ|Needs a medical certificate",
+"hlCal=นับรวมวันหยุดในช่วงที่ลา|ນັບລວມວັນພັກໃນຊ່ວງທີ່ລາ|Count days off inside the leave",
+"hlOn=เปิดใช้|ເປີດໃຊ້|In use",
+"hlTx=รายละเอียดและเงื่อนไข|ລາຍລະອຽດ ແລະ ເງື່ອນໄຂ|Details and conditions",
+"hLvKind=ประเภทการลา|ປະເພດການລາ|Kind of leave",
+"hFrom=ตั้งแต่วันที่|ຕັ້ງແຕ່ວັນທີ|From",
+"hTo=ถึงวันที่|ເຖິງວັນທີ|To",
+"hHalfDay=ลาครึ่งวัน|ລາເຄິ່ງມື້|Half a day",
+"hWhy=เหตุผล|ເຫດຜົນ|Reason",
+"hTelLv=เบอร์ติดต่อระหว่างลา|ເບີຕິດຕໍ່ລະຫວ່າງລາ|Phone during leave",
+"hAttach=แนบรูปเอกสาร|ແນບຮູບເອກະສານ|Attach a picture",
+"hSendReq=ส่งขออนุมัติ|ສົ່ງຂໍອະນຸມັດ|Send for approval",
+"hSaveOk=บันทึกและอนุมัติ|ບັນທຶກ ແລະ ອະນຸມັດ|Save and approve",
+"hLvCount=นับเป็นวันลา {0} วัน|ນັບເປັນມື້ລາ {0} ມື້|Counts as {0} leave day{s}",
+"hOtNew=ขอทำโอที|ຂໍເຮັດໂອທີ|Request overtime",
+"hOtS=กำหนดไว้ไม่เกิน {0} ชม. ต่อวัน และ {1} ชม. ต่อเดือน|ກຳນົດໄວ້ບໍ່ເກີນ {0} ຊມ. ຕໍ່ມື້ ແລະ {1} ຊມ. ຕໍ່ເດືອນ|Limits: {0} h a day and {1} h a month",
+"hOtWho=ชั่วโมงโอทีที่อนุมัติแล้ว|ຊົ່ວໂມງໂອທີທີ່ອະນຸມັດແລ້ວ|Approved overtime hours",
+"hAskedN=ขอไว้ {0} ชม.|ຂໍໄວ້ {0} ຊມ.|{0} h requested",
+"hNoOt=เดือนนี้ไม่มีโอที|ເດືອນນີ້ບໍ່ມີໂອທີ|No overtime this month",
+"hOtList=รายการโอที|ລາຍການໂອທີ|Overtime requests",
+"hStart=เริ่ม|ເລີ່ມ|Start",
+"hEnd=สิ้นสุด|ສິ້ນສຸດ|End",
+"hOtPeople=ผู้ทำโอที|ຜູ້ເຮັດໂອທີ|Who will work",
+"hgStart=ไม่มีวันเริ่มงาน|ບໍ່ມີວັນເລີ່ມວຽກ|No start date",
+"hgPay=ไม่มีเงินเดือน|ບໍ່ມີເງິນເດືອນ|No pay set",
+"hgCode=ไม่มีรหัสลงเวลา|ບໍ່ມີລະຫັດລົງເວລາ|No staff code",
+"hgDocs=ขาดเอกสาร {0} รายการ|ຂາດເອກະສານ {0} ລາຍການ|{0} document{s} missing",
+"hFind=ค้นชื่อหรือเบอร์โทร|ຄົ້ນຊື່ ຫຼື ເບີໂທ|Search a name or phone",
+"hHere=ทำงานอยู่|ເຮັດວຽກຢູ່|Working here",
+"hLeft=ออกแล้ว|ອອກແລ້ວ|Left",
+"hEmpNew=เพิ่มพนักงาน|ເພີ່ມພະນັກງານ|Add an employee",
+"hSince=เริ่มงาน {0}|ເລີ່ມວຽກ {0}|Since {0}",
+"hPos=ตำแหน่ง|ຕຳແໜ່ງ|Position",
+"hHome=รับเงินเดือนจาก|ຮັບເງິນເດືອນຈາກ|Paid by",
+"hStillHere=ยังทำงานอยู่|ຍັງເຮັດວຽກຢູ່|Still works here",
+"hStartDay=วันเริ่มงาน|ວັນເລີ່ມວຽກ|Start date",
+"hProb=สิ้นสุดทดลองงาน|ສິ້ນສຸດທົດລອງງານ|Probation ends",
+"hEndDay=วันสุดท้ายที่ทำงาน|ວັນສຸດທ້າຍທີ່ເຮັດວຽກ|Last day",
+"hPersonal=ข้อมูลส่วนตัว|ຂໍ້ມູນສ່ວນຕົວ|Personal details",
+"hMail=อีเมล|ອີເມວ|Email",
+"hDob=วันเกิด|ວັນເກີດ|Date of birth",
+"hNat=สัญชาติ|ສັນຊາດ|Nationality",
+"hIdn=เลขบัตรหรือสำมะโนครัว|ເລກບັດ ຫຼື ສຳມະໂນຄົວ|ID or family book number",
+"hAdr=ที่อยู่|ທີ່ຢູ່|Address",
+"hSos=ติดต่อฉุกเฉิน|ຕິດຕໍ່ສຸກເສີນ|Emergency contact",
+"hRel=ความสัมพันธ์|ຄວາມສຳພັນ|Relation",
+"hEdu=การศึกษาและประสบการณ์|ການສຶກສາ ແລະ ປະສົບການ|Education and experience",
+"hPhoto=รูปพนักงาน|ຮູບພະນັກງານ|Photo",
+"hPapers=เอกสารที่ได้รับ|ເອກະສານທີ່ໄດ້ຮັບ|Documents received",
+"hPapersS=ติ๊กเมื่อได้รับเอกสารตัวจริงแล้ว ระบบจดวันที่ให้|ໝາຍເມື່ອໄດ້ຮັບເອກະສານຕົວຈິງແລ້ວ ລະບົບຈົດວັນທີໃຫ້|Tick when the paper is in your hands. The date is kept",
+"hp_cv=ใบสมัครและประวัติ|ໃບສະໝັກ ແລະ ປະຫວັດ|Application and CV",
+"hp_idc=สำเนาบัตรหรือสำมะโนครัว|ສຳເນົາບັດ ຫຼື ສຳມະໂນຄົວ|ID copy or family book",
+"hp_edu=ใบรับรองการศึกษา|ໃບຢັ້ງຢືນການສຶກສາ|Education certificate",
+"hp_health=ใบตรวจสุขภาพ|ໃບກວດສຸຂະພາບ|Health check",
+"hp_photo=รูปถ่าย 3x4|ຮູບຖ່າຍ 3x4|3x4 photo",
+"hp_contract=สัญญาจ้างที่เซ็นแล้ว|ສັນຍາຈ້າງທີ່ເຊັນແລ້ວ|Signed contract",
+"hp_rules=กฎระเบียบและ SOP ที่เซ็นแล้ว|ກົດລະບຽບ ແລະ SOP ທີ່ເຊັນແລ້ວ|Signed rules and SOP",
+"hPayType=จ่ายแบบ|ຈ່າຍແບບ|Paid by",
+"hpt_month=เงินเดือน|ເງິນເດືອນ|Monthly pay",
+"hpt_day=ค่าจ้างรายวัน|ຄ່າແຮງລາຍວັນ|Daily pay",
+"hpt_hour=ค่าจ้างรายชั่วโมง|ຄ່າແຮງລາຍຊົ່ວໂມງ|Hourly pay",
+"hBase=อัตราค่าจ้าง (กีบ)|ອັດຕາຄ່າແຮງ (ກີບ)|Rate (LAK)",
+"hAllow=เงินประจำเพิ่ม|ເງິນປະຈຳເພີ່ມ|Allowances",
+"hAllowPh=เช่น ค่าอาหาร|ເຊັ່ນ ຄ່າອາຫານ|For example meals",
+"hItem=รายการ|ລາຍການ|Item",
+"hAmt=จำนวนเงิน|ຈຳນວນເງິນ|Amount",
+"hTakeSs=หักประกันสังคม|ຫັກປະກັນສັງຄົມ|Withhold social security",
+"hTakeTax=หักภาษีเงินได้|ຫັກອາກອນລາຍໄດ້|Withhold income tax",
+"hBank=บัญชีธนาคาร (เว้นว่าง = เงินสด)|ບັນຊີທະນາຄານ (ວ່າງ = ເງິນສົດ)|Bank account (empty = cash)",
+"hLvOwn=สิทธิ์วันลาเฉพาะคนนี้|ສິດມື້ລາສະເພາະຄົນນີ້|Own leave entitlement",
+"hLvOwnS=เว้นว่างเพื่อใช้สิทธิ์ตามประเภทการลา|ປະວ່າງເພື່ອໃຊ້ສິດຕາມປະເພດການລາ|Leave empty to use the standard days",
+"hCodeT=รหัสพนักงาน|ລະຫັດພະນັກງານ|Staff code",
+"hCodeS=ใช้ 4 ตัวท้ายที่เครื่องลงเวลา และใช้ทั้ง 8 ตัวเพื่อเปิดหน้าของตัวเองในโทรศัพท์|ໃຊ້ 4 ໂຕທ້າຍທີ່ເຄື່ອງລົງເວລາ ແລະ ໃຊ້ທັງ 8 ໂຕເພື່ອເປີດໜ້າຂອງຕົນເອງໃນໂທລະສັບ|The last 4 digits clock in on the house device. All 8 open the person's own page on a phone",
+"hCodeNone=ยังไม่มีรหัส|ຍັງບໍ່ມີລະຫັດ|No code yet",
+"hCodeHas=มีรหัสแล้ว|ມີລະຫັດແລ້ວ|Has a code",
+"hCodeAgain=ออกรหัสใหม่|ອອກລະຫັດໃໝ່|Make a new code",
+"hCodeMake=ออกรหัส|ອອກລະຫັດ|Make a code",
+"hCodeWho=ผู้ที่เห็นเงินเดือนเท่านั้นที่ดูหรือออกรหัสได้|ຜູ້ທີ່ເຫັນເງິນເດືອນເທົ່ານັ້ນທີ່ເບິ່ງ ຫຼື ອອກລະຫັດໄດ້|Only people who see pay can see or make codes",
+"hCodeDone=ออกรหัสแล้ว รหัสเดิมใช้ไม่ได้อีก|ອອກລະຫັດແລ້ວ ລະຫັດເດີມໃຊ້ບໍ່ໄດ້ອີກ|New code made. The old one no longer works",
+"hFileT=ประวัติพนักงาน|ປະຫວັດພະນັກງານ|Employee record",
+"hGot=ได้รับ|ໄດ້ຮັບ|Received",
+"hSignHr=ฝ่ายบุคคล|ຝ່າຍບຸກຄະລາກອນ|Human resources",
+"hSlipAll=พิมพ์สลิปทุกคน|ພິມສະລິບທຸກຄົນ|Print all payslips",
+"hReopen=เปิดเดือนนี้แก้ไข|ເປີດເດືອນນີ້ແກ້ໄຂ|Reopen the month",
+"hReopenS=ตัวเลขจะคำนวณใหม่ตามเวลาและกฎปัจจุบัน และพนักงานจะไม่เห็นสลิปจนกว่าจะปิดเดือนอีกครั้ง|ຕົວເລກຈະຄິດໄລ່ໃໝ່ຕາມເວລາ ແລະ ກົດປັດຈຸບັນ ແລະ ພະນັກງານຈະບໍ່ເຫັນສະລິບຈົນກວ່າຈະປິດເດືອນອີກຄັ້ງ|The figures are worked out again from the current times and rules, and staff will not see payslips until you close it again",
+"hClose=ปิดเดือนและออกสลิป|ປິດເດືອນ ແລະ ອອກສະລິບ|Close the month",
+"hCloseQ=ปิดเงินเดือน {0} พนักงาน {1} คน รวมจ่าย {2}|ປິດເງິນເດືອນ {0} ພະນັກງານ {1} ຄົນ ລວມຈ່າຍ {2}|Close {0}: {1} people, {2} to pay",
+"hCloseBad=ยังมี {0} รายการที่ต้องแก้หรืออนุมัติ ถ้าปิดตอนนี้ตัวเลขอาจไม่ถูก|ຍັງມີ {0} ລາຍການທີ່ຕ້ອງແກ້ ຫຼື ອະນຸມັດ ຖ້າປິດຕອນນີ້ຕົວເລກອາດບໍ່ຖືກ|{0} item{s} still to correct or approve. Closing now may pay the wrong amount",
+"hCloseNo=ยังไม่ได้ใส่เงินเดือน {0} คน จะไม่มีสลิป|ຍັງບໍ່ໄດ້ໃສ່ເງິນເດືອນ {0} ຄົນ ຈະບໍ່ມີສະລິບ|{0} without pay set will get no payslip",
+"hCloseS=ตัวเลขจะถูกเก็บไว้ไม่เปลี่ยนตามการแก้เวลาภายหลัง และพนักงานเห็นสลิปของตัวเองได้|ຕົວເລກຈະຖືກເກັບໄວ້ບໍ່ປ່ຽນຕາມການແກ້ເວລາພາຍຫຼັງ ແລະ ພະນັກງານເຫັນສະລິບຂອງຕົນເອງໄດ້|The figures are kept as they are, and each person can see their own payslip",
+"hClosed=ปิดเดือนแล้ว|ປິດເດືອນແລ້ວ|Month closed",
+"hShutBy=ปิดเดือนแล้วโดย {0} เมื่อ {1}|ປິດເດືອນແລ້ວໂດຍ {0} ເມື່ອ {1}|Closed by {0} on {1}",
+"hSoFar=เดือนนี้ยังไม่จบ ตัวเลขถึงวันนี้เท่านั้น ปิดได้ตั้งแต่ {0}|ເດືອນນີ້ຍັງບໍ່ຈົບ ຕົວເລກເຖິງມື້ນີ້ເທົ່ານັ້ນ ປິດໄດ້ຕັ້ງແຕ່ {0}|The month is not over, so these are figures so far. It can be closed from {0}",
+"hToFix=เวลาที่ต้องแก้ {0} วัน|ເວລາທີ່ຕ້ອງແກ້ {0} ມື້|{0} day{s} with times to correct",
+"hToWait=คำขอที่รออนุมัติ {0} รายการ|ຄຳຂໍທີ່ລໍອະນຸມັດ {0} ລາຍການ|{0} request{s} waiting for approval",
+"hToMore=อยู่เกินกะแต่ยังไม่อนุมัติโอที {0} วัน|ຢູ່ເກີນກະແຕ່ຍັງບໍ່ອະນຸມັດໂອທີ {0} ມື້|{0} day{s} past the shift without approved overtime",
+"hToPay=ยังไม่ได้ใส่เงินเดือน: {0}|ຍັງບໍ່ໄດ້ໃສ່ເງິນເດືອນ: {0}|No pay set: {0}",
+"hReady=ข้อมูลครบ พร้อมปิดเดือน|ຂໍ້ມູນຄົບ ພ້ອມປິດເດືອນ|Everything is in. Ready to close",
+"hNetAll=รวมจ่ายสุทธิ|ລວມຈ່າຍສຸດທິ|Net pay in total",
+"hSsAll=นำส่งประกันสังคม|ນຳສົ່ງປະກັນສັງຄົມ|Social security to remit",
+"hTaxL=ภาษีเงินได้|ອາກອນລາຍໄດ້|Income tax",
+"hBaseL=ค่าจ้าง|ຄ່າແຮງ|Wage",
+"hCutL=หักขาด ลา สาย|ຫັກຂາດ ລາ ຊ້າ|Absence, leave, late",
+"hPlusL=เงินเพิ่ม|ເງິນເພີ່ມ|Additions",
+"hSsL=ประกันสังคม|ປະກັນສັງຄົມ|Social security",
+"hNet=รับสุทธิ|ຮັບສຸດທິ|Net pay",
+"hPayS=กดชื่อเพื่อดูที่มาของตัวเลข และเพิ่มหรือหักเงินเฉพาะเดือนนี้|ກົດຊື່ເພື່ອເບິ່ງທີ່ມາຂອງຕົວເລກ ແລະ ເພີ່ມ ຫຼື ຫັກເງິນສະເພາະເດືອນນີ້|Press a name to see how the figures were worked out, and to add or take off money for this month",
+"hr_w1=โอทีวันทำงาน กลางวัน|ໂອທີວັນເຮັດວຽກ ກາງເວັນ|Overtime, working day",
+"hr_w2=โอทีวันทำงาน กลางคืน|ໂອທີວັນເຮັດວຽກ ກາງຄືນ|Overtime, working night",
+"hr_h1=โอทีวันหยุด กลางวัน|ໂອທີວັນພັກ ກາງເວັນ|Overtime, day off, daytime",
+"hr_h2=โอทีวันหยุด ช่วงเย็น|ໂອທີວັນພັກ ຕອນແລງ|Overtime, day off, evening",
+"hr_h3=โอทีวันหยุด กลางคืน|ໂອທີວັນພັກ ກາງຄືນ|Overtime, day off, night",
+"hNight=เงินเพิ่มกะกลางคืน|ເງິນເພີ່ມກະກາງຄືນ|Night work supplement",
+"hCutLv=ลาที่ไม่ได้ค่าจ้าง|ລາທີ່ບໍ່ໄດ້ຄ່າແຮງ|Unpaid leave",
+"hCutLate=สายและออกก่อน|ຊ້າ ແລະ ອອກກ່ອນ|Late and early",
+"hGross=รวมรายได้|ລວມລາຍຮັບ|Total earnings",
+"hSlipN=ทำงาน {0} วัน {1} ชม. สาย {2} ครั้ง ขาด {3} วัน|ເຮັດວຽກ {0} ມື້ {1} ຊມ. ຊ້າ {2} ຄັ້ງ ຂາດ {3} ມື້|Worked {0} days, {1} h. Late {2}, absent {3}",
+"hErL=โรงแรมสมทบประกันสังคม {0} กีบ (ไม่ได้หักจากพนักงาน)|ໂຮງແຮມສົມທົບປະກັນສັງຄົມ {0} ກີບ (ບໍ່ໄດ້ຫັກຈາກພະນັກງານ)|The house pays {0} LAK social security on top",
+"hErT=ประกันสังคมส่วนนายจ้าง|ປະກັນສັງຄົມສ່ວນນາຍຈ້າງ|Employer social security",
+"hAdj=เพิ่มหรือหักเฉพาะเดือนนี้|ເພີ່ມ ຫຼື ຫັກສະເພາະເດືອນນີ້|This month only",
+"hAdjS=เงินเพิ่มนับรวมก่อนคิดภาษี ส่วนเงินหัก เช่น เบิกล่วงหน้า หักหลังภาษี|ເງິນເພີ່ມນັບລວມກ່ອນຄິດອາກອນ ສ່ວນເງິນຫັກ ເຊັ່ນ ເບີກລ່ວງໜ້າ ຫັກຫຼັງອາກອນ|Additions count before tax. Deductions, such as an advance, come off after tax",
+"hAdjPh=เช่น ค่าบริการ เบิกล่วงหน้า|ເຊັ່ນ ຄ່າບໍລິການ ເບີກລ່ວງໜ້າ|For example service charge, advance",
+"hKind=แบบ|ແບບ|Type",
+"hAddIt=เพิ่ม|ເພີ່ມ|Add",
+"hTakeIt=หัก|ຫັກ|Take off",
+"hAddRow=เพิ่มรายการ|ເພີ່ມລາຍການ|Add a line",
+"hSlipT=ใบแจ้งเงินเดือน|ໃບແຈ້ງເງິນເດືອນ|Payslip",
+"hSignPay=ผู้จ่ายเงิน|ຜູ້ຈ່າຍເງິນ|Paid by",
+"hsShift=เวลาของแต่ละกะ|ເວລາຂອງແຕ່ລະກະ|Shift times",
+"hsShiftS=ใช้กับ {0} เท่านั้น แผนกที่เวลาไม่เหมือนกันให้เพิ่มแยก|ໃຊ້ກັບ {0} ເທົ່ານັ້ນ ພະແນກທີ່ເວລາບໍ່ຄືກັນໃຫ້ເພີ່ມແຍກ|For {0} only. Add a department if its times differ",
+"hBreak=พักไม่คิดเวลา (นาที)|ພັກບໍ່ຄິດເວລາ (ນາທີ)|Unpaid break (minutes)",
+"hBreakS=นาทีพัก|ນາທີພັກ|min break",
+"hShAdd=เพิ่มแผนก|ເພີ່ມພະແນກ|Add department",
+"hsClock=การลงเวลา|ການລົງເວລາ|Clocking in and out",
+"hGrace=สายได้ไม่เกิน|ຊ້າໄດ້ບໍ່ເກີນ|Grace before late",
+"hMinU=นาที|ນາທີ|minutes",
+"hHourU=ชั่วโมง|ຊົ່ວໂມງ|hours",
+"hDayU=วัน|ມື້|days",
+"hMetre=เมตร|ແມັດ|metres",
+"hFromDay=เริ่มตรวจเวลาตั้งแต่|ເລີ່ມກວດເວລາຕັ້ງແຕ່|Check times from",
+"hFromS=ก่อนวันนี้ระบบจะไม่นับว่าขาดงาน|ກ່ອນວັນນີ້ລະບົບຈະບໍ່ນັບວ່າຂາດວຽກ|Nobody is called absent before this day",
+"hPho=ต้องถ่ายรูปทุกครั้งที่ลงเวลา|ຕ້ອງຖ່າຍຮູບທຸກຄັ້ງທີ່ລົງເວລາ|A picture is needed every time",
+"hOwn=ลงเวลาจากโทรศัพท์ของพนักงาน|ລົງເວລາຈາກໂທລະສັບຂອງພະນັກງານ|Clocking on staff phones",
+"hOwn_no=ไม่ได้ ใช้เครื่องลงเวลาเท่านั้น|ບໍ່ໄດ້ ໃຊ້ເຄື່ອງລົງເວລາເທົ່ານັ້ນ|No, house device only",
+"hOwn_gps=ได้ เมื่ออยู่ในที่ทำงาน (ตรวจตำแหน่ง)|ໄດ້ ເມື່ອຢູ່ໃນບ່ອນເຮັດວຽກ (ກວດຕຳແໜ່ງ)|Yes, when at work (checks location)",
+"hOwn_free=ได้จากทุกที่|ໄດ້ຈາກທຸກບ່ອນ|Yes, from anywhere",
+"hLat=ละติจูด|ລະຕິຈູດ|Latitude",
+"hLon=ลองจิจูด|ລອງຈິຈູດ|Longitude",
+"hRad=รัศมี|ລັດສະໝີ|Radius",
+"hHereNow=ใช้ตำแหน่งที่ฉันยืนอยู่|ໃຊ້ຕຳແໜ່ງທີ່ຂ້ອຍຢືນຢູ່|Use where I am standing",
+"hHereS=ยืนกลาง {0} แล้วกดปุ่ม หรือคัดลอกตัวเลขจาก Google Maps|ຢືນກາງ {0} ແລ້ວກົດປຸ່ມ ຫຼື ສຳເນົາຕົວເລກຈາກ Google Maps|Stand in the middle of {0} and press, or copy the numbers from Google Maps",
+"hHereOk=ได้ตำแหน่งแล้ว คลาดเคลื่อนราว {0} เมตร|ໄດ້ຕຳແໜ່ງແລ້ວ ຄາດເຄື່ອນປະມານ {0} ແມັດ|Location set, accurate to about {0} m",
+"hKv=ยกเลิกเครื่องลงเวลาทุกเครื่อง|ຍົກເລີກເຄື່ອງລົງເວລາທຸກເຄື່ອງ|Turn off all clock devices",
+"hKvDone=ยกเลิกแล้ว ต้องตั้งเครื่องลงเวลาใหม่|ຍົກເລີກແລ້ວ ຕ້ອງຕັ້ງເຄື່ອງລົງເວລາໃໝ່|Turned off. Set up the clock device again",
+"hsOt=อัตราโอที|ອັດຕາໂອທີ|Overtime rates",
+"hsLaw=ค่าตั้งต้นมาจากข้อมูลกฎหมายแรงงานลาวที่เผยแพร่ทั่วไป ให้ฝ่ายบัญชียืนยันก่อนจ่ายจริง|ຄ່າເລີ່ມຕົ້ນມາຈາກຂໍ້ມູນກົດໝາຍແຮງງານລາວທີ່ເຜີຍແຜ່ທົ່ວໄປ ໃຫ້ຝ່າຍບັນຊີຢືນຢັນກ່ອນຈ່າຍຈິງ|The starting figures come from published summaries of Lao labour law. Have your accountant confirm them before you pay",
+"hStep=ปัดเวลาโอทีทุก|ປັດເວລາໂອທີທຸກ|Count overtime in steps of",
+"hOtDay=ไม่เกินต่อวัน|ບໍ່ເກີນຕໍ່ມື້|Most in a day",
+"hOtMon=ไม่เกินต่อเดือน|ບໍ່ເກີນຕໍ່ເດືອນ|Most in a month",
+"hOtClock=จ่ายโอทีเฉพาะเวลาที่ลงเวลาไว้จริง|ຈ່າຍໂອທີສະເພາະເວລາທີ່ລົງເວລາໄວ້ຈິງ|Pay approved overtime only for time actually clocked",
+"hHolShift=กะที่ตรงกับวันหยุดราชการคิดเป็นโอทีวันหยุด|ກະທີ່ກົງກັບວັນພັກລັດຖະການຄິດເປັນໂອທີວັນພັກ|A shift on a public holiday is paid at the holiday rate",
+"hsPay=เงินเดือน ภาษี ประกันสังคม|ເງິນເດືອນ ອາກອນ ປະກັນສັງຄົມ|Pay, tax and social security",
+"hDivD=เงินเดือนหารด้วย|ເງິນເດືອນຫານດ້ວຍ|Month divided by",
+"hDivH=ชั่วโมงต่อวัน|ຊົ່ວໂມງຕໍ່ມື້|Hours in a day",
+"hWeek=ไม่เกินต่อสัปดาห์|ບໍ່ເກີນຕໍ່ອາທິດ|Most in a week",
+"hCutDay=วันตัดรอบ (0 = สิ้นเดือน)|ວັນຕັດຮອບ (0 = ທ້າຍເດືອນ)|Cut-off day (0 = month end)",
+"hCutS=เช่น 25 หมายถึงรอบวันที่ 26 ของเดือนก่อน ถึง 25 ของเดือนนี้|ເຊັ່ນ 25 ໝາຍເຖິງຮອບວັນທີ 26 ຂອງເດືອນກ່ອນ ເຖິງ 25 ຂອງເດືອນນີ້|For example 25 means from the 26th of the month before to the 25th",
+"hLateCut=หักเงินตามนาทีที่สายและออกก่อน|ຫັກເງິນຕາມນາທີທີ່ຊ້າ ແລະ ອອກກ່ອນ|Take off pay for minutes late or early",
+"hSsMe=ประกันสังคม พนักงาน|ປະກັນສັງຄົມ ພະນັກງານ|Social security, employee",
+"hSsEr=ประกันสังคม นายจ้าง|ປະກັນສັງຄົມ ນາຍຈ້າງ|Social security, employer",
+"hSsCap=คิดจากเงินไม่เกิน|ຄິດຈາກເງິນບໍ່ເກີນ|Worked out on at most",
+"hTaxSS=หักประกันสังคมออกก่อนคิดภาษี|ຫັກປະກັນສັງຄົມອອກກ່ອນຄິດອາກອນ|Take social security off before tax",
+"hTaxT=ขั้นภาษีต่อเดือน (กีบ)|ຂັ້ນອາກອນຕໍ່ເດືອນ (ກີບ)|Monthly tax bands (LAK)",
+"hOver=เกิน|ເກີນ|Above",
+"hUpTo=ถึง|ເຖິງ|Up to",
+"hMgrPay=ให้ผู้จัดการเห็นและทำเงินเดือนของสถานที่ตัวเอง|ໃຫ້ຜູ້ຈັດການເຫັນ ແລະ ເຮັດເງິນເດືອນຂອງສະຖານທີ່ຕົນເອງ|Let managers see and run pay for their own property",
+"hsHol=วันหยุดราชการ|ວັນພັກລັດຖະການ|Public holidays",
+"hsHolS=ตรวจวันหยุดของแต่ละปีและแก้ให้ตรงประกาศ|ກວດວັນພັກຂອງແຕ່ລະປີ ແລະ ແກ້ໃຫ້ກົງປະກາດ|Check these each year against the official list",
+"hYearly=ทุกปี|ທຸກປີ|every year",
+"hHolAdd=เพิ่มวันหยุด|ເພີ່ມວັນພັກ|Add a holiday",
+"hSetSave=บันทึกการตั้งค่า|ບັນທຶກການຕັ້ງຄ່າ|Save the rules",
+"heHave=ลงเวลาเข้าไปแล้ว ถ้าจะกลับให้กดออกงาน|ລົງເວລາເຂົ້າໄປແລ້ວ ຖ້າຈະກັບໃຫ້ກົດອອກວຽກ|Already clocked in. To leave, press Out",
+"heMany=วันนี้ลงเวลาหลายครั้งแล้ว แจ้งผู้จัดการให้แก้|ມື້ນີ້ລົງເວລາຫຼາຍຄັ້ງແລ້ວ ແຈ້ງຜູ້ຈັດການໃຫ້ແກ້|Too many times today. Ask the manager to correct them",
+"heCode=รหัสไม่ถูกต้อง ลองใหม่|ລະຫັດບໍ່ຖືກຕ້ອງ ລອງໃໝ່|That code is not right. Try again",
+"heNocode=ยังไม่มีรหัส ให้ผู้จัดการออกรหัสก่อน|ຍັງບໍ່ມີລະຫັດ ໃຫ້ຜູ້ຈັດການອອກລະຫັດກ່ອນ|No code yet. Ask the manager for one",
+"heLocked=ใส่รหัสผิดหลายครั้ง รอ 15 นาที|ໃສ່ລະຫັດຜິດຫຼາຍຄັ້ງ ລໍ 15 ນາທີ|Too many wrong codes. Wait 15 minutes",
+"heOwn=ลงเวลาที่เครื่องลงเวลาของที่ทำงานเท่านั้น|ລົງເວລາທີ່ເຄື່ອງລົງເວລາຂອງບ່ອນເຮັດວຽກເທົ່ານັ້ນ|Clock in on the house device only",
+"heNogeo=ยังไม่ได้ตั้งตำแหน่งที่ทำงาน แจ้งผู้จัดการ|ຍັງບໍ່ໄດ້ຕັ້ງຕຳແໜ່ງບ່ອນເຮັດວຽກ ແຈ້ງຜູ້ຈັດການ|The work location is not set. Tell the manager",
+"heNopos=อ่านตำแหน่งไม่ได้ เปิดตำแหน่งในโทรศัพท์แล้วลองใหม่ หรือใช้เครื่องลงเวลา|ອ່ານຕຳແໜ່ງບໍ່ໄດ້ ເປີດຕຳແໜ່ງໃນໂທລະສັບແລ້ວລອງໃໝ່ ຫຼື ໃຊ້ເຄື່ອງລົງເວລາ|Your location could not be read. Turn location on and try again, or use the house device",
+"heFar=อยู่ห่างจากที่ทำงาน {0} เมตร เข้าใกล้แล้วลองใหม่|ຢູ່ຫ່າງຈາກບ່ອນເຮັດວຽກ {0} ແມັດ ເຂົ້າໃກ້ແລ້ວລອງໃໝ່|You are {0} m from work. Move closer and try again",
+"hePhoto=ถ่ายรูปก่อนลงเวลา|ຖ່າຍຮູບກ່ອນລົງເວລາ|Take a picture first",
+"heDenied=ไม่ได้บันทึก เพราะรหัสนี้ไม่มีสิทธิ์ หรือรายการถูกเปลี่ยนไปแล้ว|ບໍ່ໄດ້ບັນທຶກ ເພາະລະຫັດນີ້ບໍ່ມີສິດ ຫຼື ລາຍການຖືກປ່ຽນໄປແລ້ວ|Not saved: your code does not allow it, or someone changed it first",
+"heLong=ข้อความยาวเกินไป|ຂໍ້ຄວາມຍາວເກີນໄປ|That text is too long",
+"heBad=ข้อมูลไม่ถูกต้อง ตรวจแล้วลองใหม่|ຂໍ້ມູນບໍ່ຖືກຕ້ອງ ກວດແລ້ວລອງໃໝ່|Something is not right. Check it and try again",
+"heSame=เวลาเริ่มและสิ้นสุดต้องไม่เท่ากัน|ເວລາເລີ່ມ ແລະ ສິ້ນສຸດຕ້ອງບໍ່ເທົ່າກັນ|The start and end must differ",
+"heNum=ใส่ตัวเลขที่ถูกต้อง|ໃສ່ຕົວເລກທີ່ຖືກຕ້ອງ|Enter a valid number",
+"heRange=ใส่ตัวเลข {0} ถึง {1}|ໃສ່ຕົວເລກ {0} ເຖິງ {1}|Enter a number from {0} to {1}",
+"heWho=เลือกพนักงาน|ເລືອກພະນັກງານ|Choose an employee",
+"heDate=ใส่วันที่|ໃສ່ວັນທີ|Enter a date",
+"heOrder=วันสุดท้ายต้องหลังวันเริ่มงาน|ວັນສຸດທ້າຍຕ້ອງຫຼັງວັນເລີ່ມວຽກ|The last day must be after the start date",
+"heNoDays=ช่วงนี้เป็นวันหยุดอยู่แล้ว ไม่ต้องลา|ຊ່ວງນີ້ເປັນວັນພັກຢູ່ແລ້ວ ບໍ່ຕ້ອງລາ|These are already days off",
+"heTwice=มีใบลาในช่วงนี้อยู่แล้ว|ມີໃບລາໃນຊ່ວງນີ້ຢູ່ແລ້ວ|There is already leave on these days",
+"heLongOt=โอทียาวเกิน 16 ชั่วโมง ตรวจเวลาอีกครั้ง|ໂອທີຍາວເກີນ 16 ຊົ່ວໂມງ ກວດເວລາອີກຄັ້ງ|Longer than 16 hours. Check the times",
+"heTax=ขั้นภาษีต้องเรียงจากน้อยไปมาก และเปอร์เซ็นต์อยู่ระหว่าง 0 ถึง 100|ຂັ້ນອາກອນຕ້ອງລຽງຈາກໜ້ອຍໄປຫຼາຍ ແລະ ເປີເຊັນຢູ່ລະຫວ່າງ 0 ເຖິງ 100|Tax bands must go up, with percentages from 0 to 100",
+"heShift=ตรวจเวลาเริ่มและสิ้นสุดของทุกกะ|ກວດເວລາເລີ່ມ ແລະ ສິ້ນສຸດຂອງທຸກກະ|Check the start and end of every shift",
+"heGeo=ใส่ตำแหน่งที่ทำงาน|ໃສ່ຕຳແໜ່ງບ່ອນເຮັດວຽກ|Enter the work location",
+"schSend=ส่งขออนุมัติ|ສົ່ງຂໍອະນຸມັດ|Send for approval",
+"schSent=ส่งตารางให้ผู้จัดการแล้ว|ສົ່ງຕາຕະລາງໃຫ້ຜູ້ຈັດການແລ້ວ|Schedule sent to the manager",
+"schOk=อนุมัติและประกาศ|ອະນຸມັດ ແລະ ປະກາດ|Approve and publish",
+"schBack=ส่งกลับให้แก้|ສົ່ງກັບໃຫ້ແກ້|Send back",
+"schBackQ=ต้องแก้อะไร|ຕ້ອງແກ້ຫຍັງ|What needs changing",
+"schBackOk=ส่งกลับแล้ว|ສົ່ງກັບແລ້ວ|Sent back",
+"schWait={0} ส่งขออนุมัติเมื่อ {1}|{0} ສົ່ງຂໍອະນຸມັດເມື່ອ {1}|{0} sent this for approval on {1}",
+"schBackT=ผู้จัดการส่งกลับให้แก้: {0}|ຜູ້ຈັດການສົ່ງກັບໃຫ້ແກ້: {0}|Sent back by the manager: {0}",
+"schOkBy=อนุมัติโดย {0} เมื่อ {1}|ອະນຸມັດໂດຍ {0} ເມື່ອ {1}|Approved by {0} on {1}",
+"schAskN=ตารางรออนุมัติ {0} สัปดาห์|ຕາຕະລາງລໍອະນຸມັດ {0} ອາທິດ|{0} schedule{s} to approve",
+"schBackN=ตารางถูกส่งกลับ {0} สัปดาห์|ຕາຕະລາງຖືກສົ່ງກັບ {0} ອາທິດ|{0} schedule{s} sent back",
+"schCopy=คัดลอกสัปดาห์ก่อน|ສຳເນົາອາທິດກ່ອນ|Copy last week",
+"schCopyOk=คัดลอกแล้ว ตรวจและแก้ก่อนประกาศ|ສຳເນົາແລ້ວ ກວດ ແລະ ແກ້ກ່ອນປະກາດ|Copied. Check it before you publish",
+"schIss=ควรตรวจก่อนอนุมัติ|ຄວນກວດກ່ອນອະນຸມັດ|Check before approving",
+"schClean=ไม่พบปัญหาในตารางนี้|ບໍ່ພົບບັນຫາໃນຕາຕະລາງນີ້|No problems found in this schedule",
+"schHowSup=กดที่ช่องเพื่อวางกะ แล้วส่งให้ผู้จัดการอนุมัติ|ກົດທີ່ຊ່ອງເພື່ອວາງກະ ແລ້ວສົ່ງໃຫ້ຜູ້ຈັດການອະນຸມັດ|Press a cell to plan a shift, then send it to the manager",
+"schBy=ผู้จัดตาราง|ຜູ້ຈັດຕາຕະລາງ|Prepared by",
+"hi_blank={0} ยังไม่ได้ใส่กะเลย|{0} ຍັງບໍ່ໄດ້ໃສ່ກະເລີຍ|{0}: no shifts set at all",
+"hi_empty={0} แผนก{1}ไม่มีคนเข้ากะ|{0} ພະແນກ{1}ບໍ່ມີຄົນເຂົ້າກະ|{0}: nobody on shift in {1}",
+"hi_nooff={0} ไม่มีวันหยุดทั้งสัปดาห์|{0} ບໍ່ມີວັນພັກທັງອາທິດ|{0} has no day off this week",
+"hi_seven={0} ทำงานติดกันถึงวันที่ 7 ใน {1}|{0} ເຮັດວຽກຕິດກັນເຖິງມື້ທີ 7 ໃນ {1}|{0} reaches a 7th day in a row on {1}",
+"hi_hours={0} ทำงาน {1} ชม. ในสัปดาห์|{0} ເຮັດວຽກ {1} ຊມ. ໃນອາທິດ|{0} works {1} h this week",
+"hi_tight={0} พักไม่ถึง 8 ชม. ก่อนกะวันที่ {1}|{0} ພັກບໍ່ຮອດ 8 ຊມ. ກ່ອນກະວັນທີ {1}|{0} rests under 8 h before the shift on {1}",
+"hi_onleave={0} ลาวันที่ {1} แต่ยังมีกะ|{0} ລາວັນທີ {1} ແຕ່ຍັງມີກະ|{0} is on leave on {1} but has a shift",
+"hi_askleave={0} ขอลาวันที่ {1} รออนุมัติ|{0} ຂໍລາວັນທີ {1} ລໍອະນຸມັດ|{0} asked for leave on {1}, not decided yet",
+"meTitle=หน้าของฉัน|ໜ້າຂອງຂ້ອຍ|My page",
+"meStaff=พนักงาน (หน้าของฉัน)|ພະນັກງານ (ໜ້າຂອງຂ້ອຍ)|Employee (own page)",
+"meHi=สวัสดี {0}|ສະບາຍດີ {0}|Hello {0}",
+"meSince=เข้างาน {0}|ເຂົ້າວຽກ {0}|In since {0}",
+"meHouse=ลงเวลาที่เครื่องลงเวลาของที่ทำงาน ด้วยรหัส 4 ตัวท้าย|ລົງເວລາທີ່ເຄື່ອງລົງເວລາຂອງບ່ອນເຮັດວຽກ ດ້ວຍລະຫັດ 4 ໂຕທ້າຍ|Clock in on the house device with the last 4 digits of your code",
+"mePhoto=ถ่ายรูป|ຖ່າຍຮູບ|Take a picture",
+"mePhOk=ได้รูปแล้ว ถ่ายใหม่|ໄດ້ຮູບແລ້ວ ຖ່າຍໃໝ່|Picture ready. Take again",
+"meForgotIn=ลืมลงเวลาเข้า กดออกงาน|ລືມລົງເວລາເຂົ້າ ກົດອອກວຽກ|Forgot to clock in? Clock out now",
+"meForgotOut=ลืมลงเวลาออก กดเข้างานใหม่|ລືມລົງເວລາອອກ ກົດເຂົ້າວຽກໃໝ່|Forgot to clock out? Clock in again",
+"meShifts=กะของฉัน|ກະຂອງຂ້ອຍ|My shifts",
+"meNoSched=ยังไม่มีตารางที่อนุมัติแล้ว|ຍັງບໍ່ມີຕາຕະລາງທີ່ອະນຸມັດແລ້ວ|No approved schedule yet",
+"meMonth=เวลาทำงานเดือนนี้|ເວລາເຮັດວຽກເດືອນນີ້|This month",
+"meDays=ดูทีละวัน|ເບິ່ງເທື່ອລະມື້|Day by day",
+"meUsed=วันที่ใช้|ມື້ທີ່ໃຊ້|days used",
+"meOf=เหลือจาก {0} วัน|ເຫຼືອຈາກ {0} ມື້|left of {0} days",
+"mePay=สลิปเงินเดือน|ສະລິບເງິນເດືອນ|Payslips",
+"meNoPay=ยังไม่มีสลิป|ຍັງບໍ່ມີສະລິບ|No payslips yet",
+"hInOk=ลงเวลาเข้า {0}|ລົງເວລາເຂົ້າ {0}|Clocked in at {0}",
+"hOutOk=ลงเวลาออก {0}|ລົງເວລາອອກ {0}|Clocked out at {0}",
+"kioShort=เครื่องลงเวลา|ເຄື່ອງລົງເວລາ|Clock device",
+"kioMake=ใช้เครื่องนี้เป็นเครื่องลงเวลา|ໃຊ້ເຄື່ອງນີ້ເປັນເຄື່ອງລົງເວລາ|Use this device as the clock",
+"kioS=เครื่องนี้จะเปิดหน้าลงเวลาของ {0} ตลอด เหมาะกับแท็บเล็ตที่เคาน์เตอร์|ເຄື່ອງນີ້ຈະເປີດໜ້າລົງເວລາຂອງ {0} ຕະຫຼອດ ເໝາະກັບແທັບເລັດທີ່ເຄົາເຕີ|This device will stay on the clock page of {0}. A tablet at the counter works well",
+"kioS1=พนักงานกดชื่อ ใส่รหัส 4 ตัวท้าย แล้วกดเข้าหรือออกงาน|ພະນັກງານກົດຊື່ ໃສ່ລະຫັດ 4 ໂຕທ້າຍ ແລ້ວກົດເຂົ້າ ຫຼື ອອກວຽກ|Staff press their name, enter the last 4 digits and press In or Out",
+"kioS2=คุณจะออกจากระบบในเครื่องนี้|ທ່ານຈະອອກຈາກລະບົບໃນເຄື່ອງນີ້|You will be signed out here",
+"kioS3=ออกจากหน้านี้ต้องใช้รหัสของหัวหน้าหรือผู้จัดการ|ອອກຈາກໜ້ານີ້ຕ້ອງໃຊ້ລະຫັດຂອງຫົວໜ້າ ຫຼື ຜູ້ຈັດການ|Leaving the page needs a head's or manager's code",
+"kioT=กดชื่อของคุณเพื่อลงเวลา|ກົດຊື່ຂອງທ່ານເພື່ອລົງເວລາ|Press your name to clock in or out",
+"kioOutNow=แตะเพื่อลงเวลา|ແຕະເພື່ອລົງເວລາ|Tap to clock",
+"kioNoCode=ยังไม่มีรหัส|ຍັງບໍ່ມີລະຫັດ|No code yet",
+"kioPin=ใส่รหัส 4 ตัวท้ายของคุณ|ໃສ່ລະຫັດ 4 ໂຕທ້າຍຂອງທ່ານ|Enter the last 4 digits of your code",
+"kioIn={0} เข้างานแล้ว|{0} ເຂົ້າວຽກແລ້ວ|{0} is in",
+"kioOut2={0} ออกงานแล้ว|{0} ອອກວຽກແລ້ວ|{0} is out",
+"kioEnded=เครื่องลงเวลานี้ถูกยกเลิกแล้ว ให้ผู้จัดการตั้งใหม่|ເຄື່ອງລົງເວລານີ້ຖືກຍົກເລີກແລ້ວ ໃຫ້ຜູ້ຈັດການຕັ້ງໃໝ່|This clock device was turned off. Ask the manager to set it up again",
+"kioLeave=ออกจากหน้าลงเวลา|ອອກຈາກໜ້າລົງເວລາ|Leave the clock page",
+"kioLeaveS=ใส่รหัสเข้าใช้ของหัวหน้าหรือผู้จัดการ|ໃສ່ລະຫັດເຂົ້າໃຊ້ຂອງຫົວໜ້າ ຫຼື ຜູ້ຈັດການ|Enter a head's or manager's access code",
+"`).map(l => { const i = l.indexOf('='); return [l.slice(0, i), l.slice(i + 1).split('|')]; })));",
+"</script>",
+"<script>",
 "/* State, saved data and working rules.",
 "   Everything the screens read or write goes through db() and commit() here. Opened as a plain page, the data is sample",
 "   data kept in this browser. Served by Google Apps Script (GS), it is the hotel's own data, shared through js/sync.js. */",
@@ -1459,6 +2259,7 @@ const PAGE = [
 "const today = () => dkey(clock());",
 "const addD = (s, n) => { const d = dparse(s); d.setDate(d.getDate() + n); return dkey(d); };",
 "const diffD = (a, b) => Math.round((dparse(b) - dparse(a)) / 864e5);",
+"const monday = s => addD(s, -((dparse(s).getDay() + 6) % 7));",
 "const nowMin = () => { const d = clock(); return d.getHours() * 60 + d.getMinutes(); };",
 "const mins = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };",
 "const hm = m => { m = Math.max(0, Math.min(1439, Math.round(m))); return p2(Math.floor(m / 60)) + ':' + p2(m % 60); };",
@@ -1487,6 +2288,8 @@ const PAGE = [
 "/* ---------- lookups ---------- */",
 "const WHO = {};",
 "PK.forEach(p => STAFF[p].forEach(s => { WHO[s.id] = s; }));",
+"/** Everyone on the list of a place, including people who have left. STAFF holds only those who can be given work. */",
+"const STAFFX = JSON.parse(JSON.stringify(STAFF));",
 "Object.values(USERS).forEach(u => { WHO[u.id] = u; });",
 "const nm = id => WHO[id] ? L(WHO[id].n) : L(id);",
 "const dn = (k, p) => { const x = DEPT[k]; if (!x) return tr('allDept'); return L(Array.isArray(x[1]) ? x[1] : x[1][p || ST.prop]); };",
@@ -1504,7 +2307,7 @@ const PAGE = [
 "  if (GS) return DBS[p] || (DBS[p] = blankDb());",
 "  if (!DBS[p]) {",
 "    DBS[p] = LS.get('db_' + p, null) || seed(p);",
-"    if (DBS[p].last !== today()) rollover(p);",
+"    DBS[p].appr = DBS[p].appr || {}; if (DBS[p].last !== today()) rollover(p);",
 "  }",
 "  return DBS[p];",
 "}",
@@ -1550,7 +2353,7 @@ const PAGE = [
 "  });",
 "}",
 "function schedFill(p, D) {",
-"  for (let i = -7; i <= 13; i++) {",
+"  for (let i = -62; i <= 13; i++) {",
 "    const d = addD(today(), i); if (D.sched[d]) continue;",
 "    D.sched[d] = {}; if (i <= 0) D.pub[d] = addD(d, -1) + ' 17:30';",
 "    const w = dparse(d).getDay();",
@@ -1558,7 +2361,7 @@ const PAGE = [
 "  }",
 "}",
 "function seed(p) {",
-"  const D = { last: today(), subs: [], alerts: [], repairs: [], hand: [], notices: [], audits: [], reqs: [], stock: {}, ordered: {}, sched: {}, pub: {}, fb: [], log: [], docs: {}, rev: {}, months: {} };",
+"  const D = { last: today(), subs: [], alerts: [], repairs: [], hand: [], notices: [], audits: [], reqs: [], stock: {}, ordered: {}, sched: {}, pub: {}, appr: {}, fb: [], log: [], docs: {}, rev: {}, months: {} };",
 "  const now = today(), r = rng('seed' + p), nam = p === 'namkhan', S = STAFF[p];",
 "  for (let i = 30; i > 0; i--) fill(p, D, addD(now, -i), 1440);",
 "  fill(p, D, now, nowMin()); schedFill(p, D);",
@@ -1694,6 +2497,309 @@ const PAGE = [
 "}",
 "</script>",
 "<script>",
+"/* HR rules: shifts, clocking in and out, leave, overtime, pay, and who may see or change what.",
+"   The same file runs in the page and in Google Apps Script, so both sides always agree.",
+"   Nothing here touches the screen, the clock or the Sheet; those are handed in.",
+"",
+"   Records, all kept in one private place away from the shared daily data:",
+"     set/main              the rules of the house (only what differs from DEF)",
+"     emp/<staff>           one employee file; `pay` and `code` are the private part",
+"     att/<yyyy-mm>_<staff> one month of clock times: { \"05\": { w: [{ i, o, iv, ov, ip, op, il, ol, x }], n, e } }",
+"                           i/o time in and out, iv/ov how (k house device, p own phone, m typed by a manager),",
+"                           ip/op picture, il/ol metres away, x = came in after midnight, n note, e earlier values",
+"     leave/<id>            { s, k, from, to, half, days, why, tel, cover, ph, st, was, by, at, hist }",
+"     ot/<id>               { s, d, a, b, why, st, by, at, hist }",
+"     slip/<yyyy-mm>_<staff> { adj: [{ n, v }], c } c = the figures as they were when the month was closed",
+"     pay/<yyyy-mm>_<place>  { st: 'ok' } when the month is closed",
+"   st is 'wait', 'ok', 'no' or 'off' (taken back). */",
+"const HRC = (() => {",
+"  /* ---------- dates and times as plain text ---------- */",
+"  const two = n => String(n).padStart(2, '0');",
+"  const isDay = s => /^\\d{4}-\\d\\d-\\d\\d$/.test(s || '') && add(s, 0) === s;",
+"  const min = s => { const m = /^([01]\\d|2[0-3]):([0-5]\\d)$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : null; };",
+"  const hhmm = m => { m = (Math.round(m) % 1440 + 1440) % 1440; return two(Math.floor(m / 60)) + ':' + two(m % 60); };",
+"  const utc = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));",
+"  const add = (d, n) => { const x = new Date(utc(d) + n * 864e5); return isNaN(x) ? '' : x.toISOString().slice(0, 10); };",
+"  const gap = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);",
+"  const range = (a, b) => { const out = []; for (let d = a; d <= b && out.length < 400; d = add(d, 1)) out.push(d); return out; };",
+"  const addM = (ym, n) => { const k = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + n; return Math.floor(k / 12) + '-' + two(k % 12 + 1); };",
+"",
+"  /* ---------- rules of the house ---------- */",
+"  const SH = { M: ['07:00', '15:00', 0], A: ['15:00', '23:00', 0], N: ['23:00', '07:00', 0] };",
+"  const DEF = {",
+"    from: '',                                     /* first day that is checked; earlier days are never called absent */",
+"    sh: { davoni: { all: SH }, namkhan: { all: SH } },   /* place → department or \"all\" → shift → start, end, unpaid break */",
+"    grace: 10, own: 'no', geo: {}, pho: 0, kv: {},",
+"    otStep: 30, otDay: 3, otMonth: 45, otClock: 1, holShift: 1,",
+"    rate: { w1: 150, w2: 200, h1: 250, h2: 300, h3: 350 }, night: 15,",
+"    cut: 0, days: 26, hours: 8, week: 48, lateCut: 0,",
+"    ss: { me: 5.5, er: 6, cap: 4500000 }, taxSS: 1,",
+"    tax: [[2500000, 0], [5000000, 5], [15000000, 10], [25000000, 15], [65000000, 20], [0, 25]],",
+"    mgrPay: 0,",
+"    hol: [",
+"      { d: '01-01', n: ['วันปีใหม่สากล', 'ວັນປີໃໝ່ສາກົນ', 'New Year’s Day'] }, { d: '03-08', n: ['วันสตรีสากล', 'ວັນແມ່ຍິງສາກົນ', 'International Women’s Day'] },",
+"      { d: '04-14', n: ['ปีใหม่ลาว', 'ບຸນປີໃໝ່ລາວ', 'Lao New Year'] }, { d: '04-15', n: ['ปีใหม่ลาว', 'ບຸນປີໃໝ່ລາວ', 'Lao New Year'] }, { d: '04-16', n: ['ปีใหม่ลาว', 'ບຸນປີໃໝ່ລາວ', 'Lao New Year'] },",
+"      { d: '05-01', n: ['วันกรรมกรสากล', 'ວັນກຳມະກອນສາກົນ', 'Labour Day'] }, { d: '12-02', n: ['วันชาติลาว', 'ວັນຊາດລາວ', 'Lao National Day'] },",
+"    ],",
+"    /* days: a year, 0 = no limit · pay: percent of wage · sm: months of service before it starts · cal: counts every calendar day */",
+"    lt: [",
+"      { k: 'annual', n: ['ลาพักประจำปี', 'ພັກປະຈຳປີ', 'Annual leave'], days: 15, pay: 100, sm: 12, cert: 0, cal: 0, on: 1, tx: '' },",
+"      { k: 'sick', n: ['ลาป่วย', 'ລາປ່ວຍ', 'Sick leave'], days: 30, pay: 100, sm: 0, cert: 1, cal: 0, on: 1, tx: '' },",
+"      { k: 'personal', n: ['ลากิจ', 'ລາກິດ', 'Personal leave'], days: 3, pay: 100, sm: 0, cert: 0, cal: 0, on: 1, tx: '' },",
+"      { k: 'maternity', n: ['ลาคลอด', 'ລາເກີດລູກ', 'Maternity leave'], days: 105, pay: 100, sm: 0, cert: 1, cal: 1, on: 1, tx: '' },",
+"      { k: 'unpaid', n: ['ลาไม่รับค่าจ้าง', 'ລາບໍ່ຮັບຄ່າແຮງ', 'Unpaid leave'], days: 0, pay: 0, sm: 0, cert: 0, cal: 0, on: 1, tx: '' },",
+"    ],",
+"  };",
+"  /** Saved rules laid over the standard ones. */",
+"  const conf = s => { s = s || {}; const C = Object.assign({}, DEF, s); ['rate', 'ss', 'geo', 'kv'].forEach(k => { C[k] = Object.assign({}, DEF[k], s[k]); }); C.sh = {}; Object.keys(DEF.sh).forEach(p => { C.sh[p] = Object.assign({}, DEF.sh[p], (s.sh || {})[p]); C.sh[p].all = Object.assign({}, SH, C.sh[p].all); }); return C; };",
+"  /** Start, end and break of a shift in minutes. A night shift ends after 1440. */",
+"  const shift = (C, p, dep, code) => { const S = C.sh[p] || C.sh.davoni, x = (S[dep] || {})[code] || S.all[code]; if (!x) return null; const a = min(x[0]), b = min(x[1]); return { a, b: b <= a ? b + 1440 : b, br: +x[2] || 0 }; };",
+"  const holiday = (C, d) => C.hol.find(h => h.d === d || h.d === d.slice(5)) || null;",
+"  const leaveType = (C, k) => C.lt.find(x => x.k === k) || { k, n: [k, k, k], days: 0, pay: 100, sm: 0, cal: 0 };",
+"  /** First and last day of a pay month. With cut 25, December runs from 26 November to 25 December. */",
+"  const period = (C, ym) => C.cut ? { a: add(addM(ym, -1) + '-' + two(C.cut), 1), b: ym + '-' + two(C.cut) } : { a: ym + '-01', b: add(addM(ym, 1) + '-01', -1) };",
+"  const monthOf = (C, d) => C.cut && +d.slice(8) > C.cut ? addM(d.slice(0, 7), 1) : d.slice(0, 7);",
+"",
+"  /* ---------- stretches of time: [[from, to], …] in minutes ---------- */",
+"  const len = l => l.reduce((n, x) => n + x[1] - x[0], 0);",
+"  const join = l => l.filter(x => x[1] > x[0]).sort((a, b) => a[0] - b[0]).reduce((o, x) => { const q = o[o.length - 1]; if (q && x[0] <= q[1]) q[1] = Math.max(q[1], x[1]); else o.push([x[0], x[1]]); return o; }, []);",
+"  const both = (l, m) => join(l.flatMap(x => m.map(y => [Math.max(x[0], y[0]), Math.min(x[1], y[1])])));",
+"  const less = (l, m) => m.reduce((o, y) => o.flatMap(x => [[x[0], Math.min(x[1], y[0])], [Math.max(x[0], y[1]), x[1]]]).filter(x => x[1] > x[0]), l);",
+"  /** Keeps only the first n minutes. */",
+"  const first = (l, n) => l.reduce((o, x) => { const k = Math.min(n, x[1] - x[0]); n -= k; if (k > 0) o.push([x[0], x[0] + k]); return o; }, []);",
+"  const NIGHT = [[-120, 360], [1320, 1800], [2760, 3240]], EVE = [[960, 1320], [2400, 2760]];",
+"  /** Minutes at each overtime rate. Ordinary day: w1, w2 (22:00 to 06:00). Rest day or holiday: h1, h2 (16:00 to 22:00), h3 (22:00 to 06:00). */",
+"  const bands = (l, rest) => { const n = len(both(l, NIGHT)), e = len(both(l, EVE)), all = len(l); return rest ? { h1: all - n - e, h2: e, h3: n } : { w1: all - n, w2: n }; };",
+"",
+"  /* ---------- one person, one day ---------- */",
+"  /** Clock times as minutes from the day's midnight. */",
+"  const pairs = rec => ((rec && rec.w) || []).map(w => { let i = min(w.i), o = min(w.o); if (i != null && w.x) i += 1440; if (i != null && o != null) while (o <= i) o += 1440; return [i, o]; });",
+"  const isWork = c => c === 'M' || c === 'A' || c === 'N';",
+"  /**",
+"   * x = { d, p, dep, code, rec, leave, now: { d, m } }. Returns what happened that day.",
+"   * st: plan (not yet), none (no shift planned), off, leave, hol, abs, notin (late and not here yet), in, ok, late, early, noin, noout, rest (worked on a day off), free (worked with no shift planned)",
+"   */",
+"  const day = (C, x) => {",
+"    const s = isWork(x.code) ? shift(C, x.p, x.dep, x.code) : null, hol = holiday(C, x.d), P = pairs(x.rec), now = gap(x.d, x.now.d) * 1440 + x.now.m, lv = x.leave || null, half = !!(lv && lv.half);",
+"    const done = join(P.filter(q => q[0] != null && q[1] != null)), open = P.find(q => q[0] != null && q[1] == null), noin = P.find(q => q[0] == null), last = P.length ? P[P.length - 1] : null;",
+"    const r = { d: x.d, code: x.code || '', hol, s, rest: !!hol || x.code === 'O', half, leave: lv, in: P.length ? P[0][0] : null, out: last ? last[1] : null, iv: done, late: 0, early: 0, reg: 0, night: 0, hw: null, more: null, st: 'none' };",
+"    /* Someone still at work counts up to now, but only for the moment. */",
+"    const live = open && !noin && now >= open[0] && now - open[0] < 1080 && !(s && now > s.b + 240);",
+"    if (lv && !half && !P.length) { const cal = leaveType(C, lv.k).cal; r.st = cal ? 'leave' : x.code === 'O' ? 'off' : hol ? 'hol' : 'leave'; return r; }",
+"    if (!P.length) {",
+"      if (x.code === 'O') r.st = 'off'; else if (x.code === 'L') r.st = 'leave';",
+"      else if (s) r.st = now < s.a + C.grace || x.d < C.from ? 'plan' : now < s.b ? 'notin' : 'abs';",
+"      if (s && hol && r.st === 'abs') r.st = 'hol';",
+"      return r;",
+"    }",
+"    const at = s ? [[s.a, s.b]] : null, inside = s ? both(done, at) : x.code === 'O' ? [] : first(done, C.hours * 60);",
+"    r.reg = Math.max(0, len(inside) - (s && len(inside) > 240 ? s.br : 0)); r.night = Math.min(r.reg, len(both(inside, NIGHT)));",
+"    if (s && !half) { if (r.in != null && r.in - s.a > C.grace) r.late = r.in - s.a; if (r.out != null && !open && s.b - r.out > C.grace) r.early = s.b - r.out; }",
+"    r.st = live ? 'in' : noin ? 'noin' : open ? 'noout' : x.code === 'O' ? 'rest' : !s ? 'free' : r.late ? 'late' : r.early ? 'early' : 'ok';",
+"    if (s && hol && C.holShift) { r.hw = bands(inside, true); r.hw.h1 = Math.max(0, r.hw.h1 - (len(inside) - r.reg)); r.night = 0; }",
+"    /* Time past the shift, or all of it on a day off: offered as overtime, never paid until someone approves it. */",
+"    const over = less(done, s ? [[-1440, s.b]] : x.code === 'O' ? [] : [[-1440, inside.length ? inside[inside.length - 1][1] : -1440]]), n = Math.floor(len(over) / C.otStep) * C.otStep;",
+"    if (n > 0) { const k = first(over, n); r.more = [k[0][0], k[k.length - 1][1]]; }",
+"    return r;",
+"  };",
+"  /** Minutes of overtime to pay for a day, by rate. `recs` are the overtime records of that person and day. */",
+"  const overtime = (C, r, recs) => {",
+"    const ok = recs.filter(o => o.st === 'ok'), at = r.s ? [[r.s.a, r.s.b]] : [];",
+"    const win = join(ok.map(o => { const a = min(o.a); let b = min(o.b); if (b <= a) b += 1440; const fit = k => len(both(less([[a + k, b + k]], at), r.iv)), p = fit(0), q = fit(1440); return q > p || q === p && r.s && r.s.b > 1440 && a < 720 ? [a + 1440, b + 1440] : [a, b]; }));",
+"    const free = less(win, at), did = C.otClock ? both(free, r.iv) : free, n = Math.floor(len(did) / C.otStep) * C.otStep, l = first(did, n);",
+"    return { asked: len(free), min: n, by: bands(l, r.rest), days: 0 };",
+"  };",
+"",
+"  /* ---------- a month ---------- */",
+"  /**",
+"   * Everything about one person between two days.",
+"   * x = { s: staff, e: employee file, p, a, b, sched, att(ym), leaves, ots, now }",
+"   */",
+"  const sheet = (C, x) => {",
+"    const e = x.e || {}, a = e.start && e.start > x.a ? e.start : x.a, b = e.end && e.end < x.b ? e.end : x.b, mine = x.leaves.filter(l => l.s === x.s.id && l.st === 'ok'), ots = x.ots.filter(o => o.s === x.s.id);",
+"    const o = { s: x.s, a: x.a, b: x.b, full: gap(x.a, x.b) + 1, emp: Math.max(0, gap(a, b) + 1), days: [], n: { work: 0, late: 0, lateMin: 0, earlyMin: 0, abs: 0, off: 0, paid: 0, cutLeave: 0 }, lv: {}, reg: 0, night: 0, ot: 0, by: {}, fix: 0, wait: ots.filter(q => q.st === 'wait' && q.d >= x.a && q.d <= x.b).length };",
+"    range(a, b).forEach(d => {",
+"      const r = day(C, { d, p: x.p, dep: x.s.d, code: (x.sched[d] || {})[x.s.id], rec: (x.att(d.slice(0, 7)) || {})[d.slice(8)], leave: mine.find(l => l.from <= d && l.to >= d), now: x.now });",
+"      const t = r.ot = overtime(C, r, ots.filter(q => q.d === d)); r.ots = ots.filter(q => q.d === d && q.st !== 'off'); r.rec = (x.att(d.slice(0, 7)) || {})[d.slice(8)] || null;",
+"      if (r.ots.some(q => q.st === 'ok' || q.st === 'wait')) r.more = null;",
+"      o.days.push(r); o.reg += r.reg; o.night += r.night; o.ot += t.min;",
+"      [t.by, r.hw].forEach(y => y && Object.keys(y).forEach(k => { o.by[k] = (o.by[k] || 0) + y[k]; }));",
+"      if (r.in != null || r.out != null) { if (r.st !== 'rest') o.n.work += r.half ? .5 : 1; }",
+"      if (r.late) { o.n.late++; o.n.lateMin += r.late; } o.n.earlyMin += r.early;",
+"      if (r.st === 'abs') o.n.abs += r.half ? .5 : 1; if (r.st === 'off') o.n.off++;",
+"      if (r.st === 'leave' || r.half) { const w = r.half ? .5 : 1, k = r.leave ? r.leave.k : ''; o.lv[k] = (o.lv[k] || 0) + w; const pc = (r.leave ? leaveType(C, k).pay : 100) / 100; o.n.paid += w * pc; o.n.cutLeave += w * (1 - pc); }",
+"      r.bad = r.st === 'noin' || r.st === 'noout' || r.st === 'free' || r.st === 'leave' && !r.leave || !!(r.leave && !r.half && r.in != null); if (r.bad) o.fix++;",
+"    });",
+"    return o;",
+"  };",
+"  const taxOf = (C, v) => { let low = 0, sum = 0; C.tax.forEach(([to, pc]) => { const hi = to || Infinity; if (v > low) sum += (Math.min(v, hi) - low) * pc / 100; low = hi; }); return Math.round(sum); };",
+"  /** Pay for one month, from sheet(). Every line is a whole number of kip. */",
+"  const wage = (C, e, m, adj) => {",
+"    const P = Object.assign({ type: 'month', base: 0, al: [], ss: 1, tax: 1 }, (e || {}).pay), base = +P.base || 0, R = Math.round, share = m.full ? m.emp / m.full : 0;",
+"    const hour = P.type === 'hour' ? base : P.type === 'day' ? base / C.hours : base / C.days / C.hours, dayW = P.type === 'hour' ? base * C.hours : P.type === 'day' ? base : base / C.days;",
+"    const main = R(P.type === 'month' ? base * share : P.type === 'day' ? base * (m.n.work + m.n.paid) : base * m.reg / 60 + dayW * m.n.paid);",
+"    const cutAbs = P.type === 'month' ? R(Math.min(main, dayW * m.n.abs)) : 0, cutLeave = P.type === 'month' ? R(Math.min(main - cutAbs, dayW * m.n.cutLeave)) : 0;",
+"    const cutLate = C.lateCut && P.type !== 'hour' ? R(Math.min(main - cutAbs - cutLeave, hour * (m.n.lateMin + m.n.earlyMin) / 60)) : 0;",
+"    const ot = Object.keys(C.rate).map(k => ({ k, min: m.by[k] || 0, pc: +C.rate[k], v: R((m.by[k] || 0) / 60 * hour * C.rate[k] / 100) })).filter(x => x.min);",
+"    const night = R(m.night / 60 * hour * C.night / 100), al = (P.al || []).filter(x => +x.v).map(x => ({ n: x.n, v: R(+x.v * (P.type === 'month' ? share : 1)) }));",
+"    const sum = l => l.reduce((n, x) => n + x.v, 0), plus = (adj || []).filter(x => x.v > 0), minus = (adj || []).filter(x => x.v < 0), otV = sum(ot), alV = sum(al);",
+"    const gross = main - cutAbs - cutLeave - cutLate + otV + night + alV + sum(plus), ins = Math.min(C.ss.cap || Infinity, Math.max(0, main - cutAbs - cutLeave - cutLate + alV));",
+"    const ss = P.ss ? R(ins * C.ss.me / 100) : 0, er = P.ss ? R(ins * C.ss.er / 100) : 0, taxable = Math.max(0, gross - (C.taxSS ? ss : 0)), tax = P.tax ? taxOf(C, taxable) : 0;",
+"    return { type: P.type, base, hour: R(hour), main, share, cutAbs, cutLeave, cutLate, ot, otV, night, nightMin: m.night, al, alV, plus, minus, gross, ss, er, taxable, tax, net: gross - ss - tax + sum(minus), n: m.n, lv: m.lv, reg: m.reg, otMin: m.ot, a: m.a, b: m.b };",
+"  };",
+"",
+"  /* ---------- leave ---------- */",
+"  /** How many days a request uses. Days off and public holidays are free, except for leave counted by the calendar. */",
+"  const leaveDays = (C, l, sched) => l.half ? .5 : range(l.from, l.to).filter(d => leaveType(C, l.k).cal || (sched[d] || {})[l.s] !== 'O' && !holiday(C, d)).length;",
+"  const served = (from, on) => (+on.slice(0, 4) - +from.slice(0, 4)) * 12 + +on.slice(5, 7) - +from.slice(5, 7) - (on.slice(8) < from.slice(8) ? 1 : 0);",
+"  /** What someone may take in the year of `on`, has taken, and has asked for. max is null when there is no limit, early: 1 when they have not worked here long enough. */",
+"  const balance = (C, e, sid, leaves, k, on) => {",
+"    const T = leaveType(C, k), own = ((e || {}).lv || {})[k], set = own != null && own !== '', early = !set && T.sm && e && e.start && served(e.start, on) < T.sm ? 1 : 0;",
+"    const max = set ? +own : early ? 0 : T.days || null, sum = st => leaves.filter(l => l.s === sid && l.k === k && l.st === st && l.from.slice(0, 4) === on.slice(0, 4)).reduce((n, l) => n + (+l.days || 0), 0);",
+"    return { max, early, used: sum('ok'), wait: sum('wait'), left: max == null ? null : max - sum('ok') };",
+"  };",
+"",
+"  /* ---------- checking a week's schedule before it is approved ---------- */",
+"  /** Returns [{ k, s, d, n }]: blank day, empty department, no day off, seven days in a row, over the weekly hours, short rest, leave clash, leave still waiting. */",
+"  const roster = (C, p, staff, ds, sched, leaves) => {",
+"    const out = [], code = (d, s) => (sched[d] || {})[s.id], on = (d, s) => isWork(code(d, s)), deps = [...new Set(staff.map(s => s.d))];",
+"    ds.forEach(d => { if (!staff.some(s => on(d, s))) out.push({ k: 'blank', d }); else deps.forEach(q => { const t = staff.filter(s => s.d === q); if (t.length > 1 && !t.some(s => on(d, s))) out.push({ k: 'empty', d, dep: q }); }); });",
+"    staff.forEach(s => {",
+"      const w = ds.filter(d => on(d, s)), h = w.reduce((n, d) => { const x = shift(C, p, s.d, code(d, s)); return n + x.b - x.a - x.br; }, 0) / 60; let run = 0, seven = '';",
+"      range(add(ds[0], -6), ds[ds.length - 1]).forEach(d => { run = on(d, s) ? run + 1 : 0; if (run >= 7 && d >= ds[0] && !seven) seven = d; });",
+"      if (w.length === 7) out.push({ k: 'nooff', s: s.id }); else if (seven) out.push({ k: 'seven', s: s.id, d: seven }); else if (h > C.week) out.push({ k: 'hours', s: s.id, n: Math.round(h * 10) / 10 });",
+"      ds.forEach(d => { const q = add(d, -1); if (on(d, s) && on(q, s) && shift(C, p, s.d, code(d, s)).a + 1440 - shift(C, p, s.d, code(q, s)).b < 480) out.push({ k: 'tight', s: s.id, d }); if (on(d, s)) { const l = leaves.find(x => x.s === s.id && !x.half && x.from <= d && x.to >= d && (x.st === 'ok' || x.st === 'wait')); if (l) out.push({ k: l.st === 'ok' ? 'onleave' : 'askleave', s: s.id, d }); } });",
+"    });",
+"    return out;",
+"  };",
+"",
+"  /* ---------- clocking ---------- */",
+"  const metres = (a, b) => { const r = Math.PI / 180, x = (b.lo - a.lo) * r * Math.cos((a.la + b.la) / 2 * r), y = (b.la - a.la) * r; return Math.round(Math.sqrt(x * x + y * y) * 6371000); };",
+"  /** Is this person at work now? `att` gives a month's record. */",
+"  const openAt = (att, now) => { for (const k of [0, -1]) { const d = add(now.d, k), w = (((att(d.slice(0, 7)) || {})[d.slice(8)] || {}).w || []).slice(-1)[0]; if (w && w.i && !w.o) { const i = min(w.i) + (w.x ? 1440 : 0), t = now.m - k * 1440; if (t >= i && t - i < 1080) return { d, i: w.i }; } } return null; };",
+"  /** Adds one time to the record. Returns { d, rec } for the day it belongs to, or { same: 1, d } when it was pressed twice. */",
+"  const punch = (att, now, way, code, more) => {",
+"    const time = hhmm(now.m), get = d => JSON.parse(JSON.stringify((att(d.slice(0, 7)) || {})[d.slice(8)] || { w: [] })), y = add(now.d, -1), put = (w, c) => { w[c] = time; Object.keys(more).forEach(k => { if (more[k] != null && more[k] !== '') w[c + k] = more[k]; }); return w; };",
+"    const T = get(now.d), Y = get(y), near = t => t != null && now.m - min(t) >= 0 && now.m - min(t) <= 3, lastT = T.w[T.w.length - 1], open = openAt(att, now), lateN = now.m < 720 && code(y) === 'N' && !Y.w.length && !T.w.length;",
+"    if (way === 'i') {",
+"      if (open && open.d === now.d) return near(open.i) ? { same: 1, d: now.d } : stop('HAVE');",
+"      if (lateN && now.m < 420) { Y.w.push(Object.assign(put({}, 'i'), { x: 1 })); return { d: y, rec: Y }; }",
+"      if (T.w.length >= 4) stop('MANY'); T.w.push(put({}, 'i')); return { d: now.d, rec: T };",
+"    }",
+"    if (open) { const R = open.d === y ? Y : T; put(R.w[R.w.length - 1], 'o'); return { d: open.d, rec: R }; }",
+"    if (lastT && near(lastT.o)) return { same: 1, d: now.d };",
+"    const lastY = Y.w[Y.w.length - 1]; if (lastY && lastY.o && !T.w.length && near(lastY.o)) return { same: 1, d: y };",
+"    if (T.w.length >= 4) stop('MANY'); const R = lateN ? Y : T; R.w.push(put({}, 'o')); return { d: lateN ? y : now.d, rec: R };",
+"  };",
+"",
+"  /* ---------- who may do what ---------- */",
+"  const stop = (code, more) => { throw Object.assign(new Error(code), { code, more }); };",
+"  const KEY = /^(?:set\\/main|emp\\/[a-z0-9_]{1,30}|(?:att|slip)\\/\\d{4}-\\d\\d_[a-z0-9_]{1,30}|(?:leave|ot)\\/[a-z0-9]{6,24}|pay\\/\\d{4}-\\d\\d_[a-z]{3,12})$/;",
+"  const kind = k => k.slice(0, k.indexOf('/')), rest = k => k.slice(k.indexOf('/') + 1);",
+"  /** who = { type: 'user', id, lv, places } or { type: 'staff', id, p } or { type: 'kiosk', p } */",
+"  const rights = (C, w) => ({ sup: w.type === 'user', mgr: w.type === 'user' && w.lv >= 2, set: w.type === 'user' && w.lv >= 3, pay: w.type === 'user' && (w.lv >= 3 || w.lv === 2 && !!C.mgrPay) });",
+"  const inPlace = (s, p) => !!s && (s.place === p || s.place === 'all');",
+"  /** The part of a record this person may see, or null. */",
+"  const show = (R, w, k, v) => {",
+"    const g = kind(k);",
+"    if (w.type === 'staff') { if (g === 'emp') { const o = Object.assign({}, v); delete o.code; return o; } return g === 'slip' ? (v.c ? { c: v.c } : null) : g === 'pay' ? null : v; }",
+"    if (g === 'slip' || g === 'pay') return R.pay ? v : null;",
+"    if (g === 'emp') { if (R.pay) return v; const o = Object.assign({}, v, { pin: v.code ? 1 : 0 }); delete o.pay; delete o.code; return R.mgr ? o : { start: v.start, end: v.end }; }",
+"    if (g === 'leave' && !R.mgr && v.by !== w.id) { const o = Object.assign({}, v); delete o.why; delete o.ph; delete o.tel; return o; }",
+"    return v;",
+"  };",
+"  /**",
+"   * One request from the page.",
+"   * box = { all() → [[key, value]], get(key), put([[key, value|null]]), staff() → list, sched(p) → { sched, pub }, now: { d, m, s }, newCode(), putStaff(row) → id, miss(sid, 1 wrong | -1 right) → true when locked }",
+"   */",
+"  const api = (q, w, box) => {",
+"    const C = conf(box.get('set/main')), R = rights(C, w), S = box.staff(), by = {}; S.forEach(s => { by[s.id] = s; });",
+"    const p = w.type === 'user' ? String(q.p) : w.p, now = box.now; if (w.type === 'user' && !w.places.includes(p)) stop('PLACE');",
+"    const sidOf = (k, v) => { const g = kind(k); return g === 'emp' ? rest(k) : g === 'att' || g === 'slip' ? rest(k).slice(8) : g === 'leave' || g === 'ot' ? v.s : ''; };",
+"    const att = sid => ym => box.get('att/' + ym + '_' + sid);",
+"",
+"    if (q.a === 'load') {",
+"      if (w.type === 'kiosk') return { now, place: p, pho: C.pho, staff: S.filter(s => s.on && inPlace(s, p)).map(s => ({ id: s.id, d: s.d, n: s.n, in: (openAt(att(s.id), now) || {}).i || '', code: (box.get('emp/' + s.id) || {}).code ? 1 : 0 })) };",
+"      const ym = /^\\d{4}-\\d\\d$/.test(q.ym) ? q.ym : monthOf(C, now.d), months = [addM(ym, -1), ym], a = months[0] + '-01', b = add(addM(ym, 1) + '-01', -1), year = (+now.d.slice(0, 4) - 1) + '-01-01', mine = w.type === 'staff';",
+"      const rows = []; box.all().forEach(([k, v]) => {",
+"        const g = kind(k); if (g === 'set' || !v) return; const sid = sidOf(k, v);",
+"        if (mine ? sid !== w.id : g === 'pay' ? rest(k).slice(8) !== p : !inPlace(by[sid], p)) return;",
+"        if (g === 'att' && !months.includes(rest(k).slice(0, 7))) return; if ((g === 'slip' || g === 'pay') && !mine && !months.includes(rest(k).slice(0, 7))) return;",
+"        if (g === 'ot' && v.st !== 'wait' && (v.d < a || v.d > b)) return; if (g === 'leave' && v.st !== 'wait' && v.to < year) return;",
+"        const o = show(R, w, k, v); if (o) rows.push([k, o]);",
+"      });",
+"      const out = { rows, set: box.get('set/main') || {}, r: R, months, now };",
+"      if (mine) { const s = by[w.id], g = box.sched(p), ok = {}; Object.keys(g.sched).forEach(d => { if (g.pub[d] && d >= a && g.sched[d][w.id]) ok[d] = { [w.id]: g.sched[d][w.id] }; }); out.sched = ok; out.me = { id: s.id, d: s.d, n: s.n, head: s.head }; out.place = p; }",
+"      return out;",
+"    }",
+"",
+"    if (q.a === 'punch') {",
+"      if (q.way !== 'i' && q.way !== 'o') stop('BAD'); let sid = w.id, more = { v: 'p' };",
+"      if (w.type === 'kiosk') {",
+"        sid = String(q.s); if (!by[sid] || !by[sid].on || !inPlace(by[sid], p)) stop('NONE'); const e = box.get('emp/' + sid) || {};",
+"        if (!e.code) stop('NOCODE'); if (box.miss(sid)) stop('LOCKED'); if (String(q.pin) !== String(e.code).slice(-4)) { box.miss(sid, 1); stop('CODE'); } box.miss(sid, -1); more = { v: 'k' };",
+"      } else if (w.type === 'staff') {",
+"        if (C.own === 'no') stop('OWN');",
+"        if (C.own === 'gps') { const g = C.geo[p]; if (!g || g.la == null) stop('NOGEO'); const la = Number(q.la), lo = Number(q.lo); if (!isFinite(la) || !isFinite(lo) || q.la == null) stop('NOPOS'); const m = metres(g, { la, lo }); if (m > (+g.r || 150) + Math.min(100, Math.max(0, Number(q.ac) || 0))) stop('FAR', { m }); more.l = m; }",
+"      } else stop('DENIED');",
+"      if (C.pho) { if (!q.ph) stop('PHOTO'); more.p = q.ph; }",
+"      const plan = box.sched(by[sid].place === 'all' ? p : by[sid].place, [now.d, add(now.d, -1)]).sched, r = punch(att(sid), now, q.way, d => (plan[d] || {})[sid], more);",
+"      if (!r.same) box.put([['att/' + r.d.slice(0, 7) + '_' + sid, Object.assign({}, att(sid)(r.d.slice(0, 7)), { [r.d.slice(8)]: r.rec })]]);",
+"      return { ok: 1, d: r.d, at: hhmm(now.m), way: q.way, s: sid, n: by[sid].n, rows: w.type === 'staff' ? [['att/' + r.d.slice(0, 7) + '_' + sid, att(sid)(r.d.slice(0, 7))]] : [] };",
+"    }",
+"    if (w.type === 'kiosk') stop('DENIED');",
+"",
+"    if (q.a === 'save') {",
+"      const bad = [], put = [], rows = [], now1 = {};",
+"      (Array.isArray(q.ops) ? q.ops : []).slice(0, 200).forEach(o => {",
+"        const k = String(o && o[0]), op = o && o[1]; if (!KEY.test(k) || !isObj(op)) return bad.push(k);",
+"        const cur = k in now1 ? now1[k] : box.get(k) || null; if (kind(k) === 'emp' && 'v' in op) op.m = 1; if (cur == null && !('v' in op)) return bad.push(k);",
+"        let next = applyOp(cur, op); next = may(k, cur, next); if (next === undefined) return bad.push(k);",
+"        now1[k] = next; put.push([k, next]);",
+"      });",
+"      if (put.length) box.put(put); Object.keys(now1).forEach(k => { const v = now1[k] && show(R, w, k, now1[k]); rows.push([k, v || null]); });",
+"      return { rows, bad, set: 'set/main' in now1 ? now1['set/main'] : undefined };",
+"    }",
+"    /** The record as it will be stored, or undefined when this person may not make the change. */",
+"    function may(k, cur, next) {",
+"      const g = kind(k), sid = next || cur ? sidOf(k, next || cur) : '', staff = by[sid], same = (x, y) => JSON.stringify(x) === JSON.stringify(y);",
+"      if (g === 'set') return R.set && isObj(next) ? next : undefined;",
+"      if (g === 'pay') return R.pay && w.places.includes(rest(k).slice(8)) ? next && Object.assign({}, next, { by: w.id, at: now.s }) : undefined;",
+"      if (!staff || cur && sidOf(k, cur) !== sid) return undefined;",
+"      if (w.type === 'staff' ? sid !== w.id : !w.places.some(q2 => inPlace(staff, q2))) return undefined;",
+"      if (g === 'slip') return R.pay ? next : undefined;",
+"      if (g === 'emp') { if (!R.mgr || !next) return undefined; if (!R.pay && !(same((cur || {}).pay, next.pay) && same((cur || {}).code, next.code))) return undefined; if (!same((cur || {}).code, next.code)) return undefined; delete next.pin; return next; }",
+"      if (g === 'att') {",
+"        if (!R.mgr || !next) return undefined; const out = {};",
+"        for (const d of Object.keys(next)) {",
+"          if (!/^\\d\\d$/.test(d)) return undefined; const was = (cur || {})[d], n = next[d]; if (same(was, n)) { out[d] = was; continue; }",
+"          if (!isObj(n) || !Array.isArray(n.w) || n.w.length > 4 || n.w.some(x => !isObj(x) || x.i && min(x.i) == null || x.o && min(x.o) == null || !x.i && !x.o)) return undefined;",
+"          const old = ((was || {}).w || []).map(x => (x.i || '–') + ' ' + (x.o || '–')).join(', ');",
+"          out[d] = { w: n.w.map((x, i) => { const y = ((was || {}).w || [])[i] || {}, z = {}; ['i', 'o'].forEach(c => { if (!x[c]) return; z[c] = x[c]; if (x[c] === y[c]) ['v', 'p', 'l'].forEach(m => { if (y[c + m] != null) z[c + m] = y[c + m]; }); else z[c + 'v'] = 'm'; }); if (x.x) z.x = 1; return z; }), n: String(n.n || '').slice(0, 300), e: ((was || {}).e || []).concat({ by: w.id, at: now.s, was: old }).slice(-8) };",
+"        }",
+"        return Object.keys(cur || {}).some(d => !(d in out)) ? undefined : out;",
+"      }",
+"      /* Leave and overtime: anyone here may ask, a manager decides, and every step is signed by this side. */",
+"      if (!next) return undefined; const ST = ['wait', 'ok', 'no', 'off'], own = w.type === 'staff' ? sid === w.id : !!cur && cur.by === w.id;",
+"      if (!ST.includes(next.st)) return undefined;",
+"      if (g === 'leave' && !(isDay(next.from) && isDay(next.to) && next.from <= next.to && gap(next.from, next.to) < 200 && C.lt.some(x => x.k === next.k) && +next.days >= 0)) return undefined;",
+"      if (g === 'ot' && !(isDay(next.d) && min(next.a) != null && min(next.b) != null && next.a !== next.b)) return undefined;",
+"      if (!R.mgr) { if (!cur ? next.st !== 'wait' : !(own && cur.st === 'wait' && next.st === 'off' && same(Object.assign({}, cur, { st: 0 }), Object.assign({}, next, { st: 0 })))) return undefined; }",
+"      const o = Object.assign({}, next, { by: cur ? cur.by : w.id, at: cur ? cur.at : now.s, hist: (cur || {}).hist || [] }); if (!cur || cur.st !== next.st) o.hist = o.hist.concat({ a: next.st, by: w.id, at: now.s, n: String(next.note || '').slice(0, 300) }); return o;",
+"    }",
+"",
+"    if (q.a === 'code') { if (!R.pay) stop('DENIED'); const s = by[String(q.s)]; if (!inPlace(s, p)) stop('NONE'); const k = 'emp/' + s.id, v = Object.assign({}, box.get(k), { code: box.newCode() }); box.put([[k, v]]); return { rows: [[k, v]] }; }",
+"    if (q.a === 'staff') {",
+"      if (!R.mgr) stop('DENIED'); const x = q.row || {}, cur = x.id ? by[x.id] : null, t = s => String(s || '').replace(/^[\\s=+@-]+/, '').trim().slice(0, 60), n = (x.n || []).slice(0, 3).map(t), place = String(x.place);",
+"      if (x.id && !cur || !n.some(Boolean)) stop('BAD'); if (cur && !w.places.some(z => inPlace(cur, z))) stop('PLACE'); if (!(place === 'all' ? w.places.length > 1 : w.places.includes(place))) stop('PLACE');",
+"      const id = box.putStaff({ id: cur ? cur.id : '', n: [0, 1, 2].map(i => n[i] || ''), d: String(x.d), place, head: !!x.head, on: !!x.on }); return { id };",
+"    }",
+"    return stop('BAD');",
+"  };",
+"  return { DEF, two, isDay, min, hhmm, add, gap, range, addM, conf, shift, holiday, leaveType, period, monthOf, day, overtime, sheet, wage, taxOf, leaveDays, served, balance, roster, metres, openAt, punch, rights, inPlace, api, KEY, kind };",
+"})();",
+"</script>",
+"<script>",
 "/* Page frame: sign-in, header, menus, dialogs, home page. */",
 "const $ = id => document.getElementById(id);",
 "const A = {};       /* click actions: data-a=\"name\" data-x=\"argument\" */",
@@ -1727,7 +2833,7 @@ const PAGE = [
 "/** Print directly when possible; inside the Claude viewer, save a print-ready page instead. */",
 "async function printOut(title, body, wide) {",
 "  const P = PROPS[ST.prop], css = `@page{size:A4 ${wide ? 'landscape' : 'portrait'};margin:12mm}.pp{font:12px/1.5 'Noto Sans Thai','Noto Sans Lao',Tahoma,sans-serif;color:#111;--logo1:#1F3B2C;--logo2:#D9A520;--logo3:#5FA093;--logo4:#8A6A1C}.pp .plogo{height:70px;color:${ST.prop === 'davoni' ? '#8A6530' : '#1F3B2C'}}.pp header{display:flex;gap:18px;align-items:center;border-bottom:2px solid #333;padding-bottom:8px;margin-bottom:12px}.pp h1{font-size:18px;margin:0}.pp table{width:100%;border-collapse:collapse;margin:8px 0}.pp td,.pp th{border:1px solid #999;padding:4px 6px;text-align:left}.pp th{background:#eee}.pp .n{text-align:right}.pp .x{color:#B02A1E;font-weight:700}.pp .sg{display:flex;gap:30px;margin-top:36px}.pp .sg div{flex:1;border-top:1px solid #333;padding-top:4px}.pp img{max-height:60px}`;",
-"  const inner = `<div class=\"pp\"><header>${logo(ST.prop, 'plogo')}<div><h1>${title}</h1>${esc(P.full)}<br>${t('printedOn')} ${fd(today())} ${nowHM()} · ${esc(nm(ST.user.id))}</div></header>${body}</div>`;",
+"  const inner = `<div class=\"pp\"><header>${logo(ST.prop, 'plogo')}<div><h1>${title}</h1>${esc(P.full)}<br>${t('printedOn')} ${fd(today())} ${nowHM()} · ${ST.user ? esc(nm(ST.user.id)) : ''}</div></header>${body}</div>`;",
 "  if (!FRAMED) { $('print').innerHTML = `<style>${css}</style>${inner}`; window.print(); return; }",
 "  if (await saveFile('print-' + today() + '.html', `<!DOCTYPE html><html lang=\"${ST.lang}\"><meta charset=\"utf-8\"><title>${title}</title><style>${css}</style><body>${inner}</body></html>`)) toast(tr('printSaved'));",
 "}",
@@ -1752,7 +2858,7 @@ const PAGE = [
 "      ${field(t('code'), `<input id=\"code\" type=\"password\" inputmode=\"numeric\" autocomplete=\"off\" placeholder=\"${t('codePh')}\">`)}",
 "      ${LX.msg ? `<p class=\"em\" role=\"alert\">${esc(LX.msg)}</p>` : ''}",
 "      <button class=\"btn pri big\" type=\"submit\" ${LX.busy ? 'disabled' : ''}>${t(LX.busy ? 'signingIn' : 'signIn')}</button>",
-"      ${GS ? '' : `<div class=\"ldemo\"><span>${t('demoPick')}</span>${Object.entries(USERS).map(([c, u]) => btn('demo', c, `<b>${h(LEVELS[u.lv])}</b><i>${c}</i>`, 'dchip')).join('')}</div>`}</form></div>`;",
+"      ${GS ? '' : `<div class=\"ldemo\"><span>${t('demoPick')}</span>${Object.entries(USERS).map(([c, u]) => btn('demo', c, `<b>${h(LEVELS[u.lv])}</b><i>${c}</i>`, 'dchip')).join('')}${btn('demoMe', '', `<b>${t('meStaff')}</b>`, 'dchip')}${btn('demoKio', '', `<b>${t('kioShort')}</b>`, 'dchip')}</div>`}</form></div>`;",
 "}",
 "const langSeg = () => `<div class=\"seg lang\" role=\"group\" aria-label=\"${t('language')}\">${[['lo', 'ລາວ'], ['th', 'ไทย'], ['en', 'EN']].map(([k, n]) => `<button type=\"button\" lang=\"${k}\" data-a=\"lang\" data-x=\"${k}\" aria-pressed=\"${k === ST.lang}\">${n}</button>`).join('')}</div>`;",
 "A.lang = k => { ST.lang = k; saveUI(); render(); };",
@@ -1763,21 +2869,24 @@ const PAGE = [
 "  if (GS && String(code).trim()) return Sync.signIn(String(code).trim());",
 "  if (Date.now() < fails.until) { LX.msg = tr('eLocked', Math.ceil((fails.until - Date.now()) / 6e4)); return render(); }",
 "  code = String(code).trim(); if (!code) { LX.msg = tr('eCodeEmpty'); return render(); }",
+"  const me = /^\\d{8}$/.test(code) ? demoCode(code) : null; if (me) return meIn('demo', me.id, me.place);",
 "  const u = Object.prototype.hasOwnProperty.call(USERS, code) ? USERS[code] : null;",
 "  if (!u) { fails.n++; if (fails.n >= 6) fails = { n: 0, until: Date.now() + 9e5 }; LS.set('fails', fails); LX.msg = tr('eCodeBad'); return render(); }",
 "  fails = { n: 0, until: 0 }; LS.set('fails', fails);",
 "  ST.user = { id: u.id, lv: u.lv }; ST.prop = LX.p; ST.tab = 'home'; LX.msg = ''; saveUI(); log('login'); render(); scrollTo(0, 0);",
 "}",
-"A.logout = () => { if (GS && Sync.tok) { const n = Sync.pending(); if (n && !Sync.sure) { Sync.sure = 1; setTimeout(() => { Sync.sure = 0; }, 6000); PK.forEach(p => Sync.flush(p)); return toast(tr('eUnsent', n), 'bad'); } Sync.forget(); } closeDlg(); LX = { p: ST.prop, msg: '' }; ST.user = null; FM = null; AU = {}; DL = {}; CH.msgs = []; Object.assign(DF, { q: '', cat: '', d: '', ph: '', type: '' }); FBN = { kind: 'bug', tx: '', ph: '' }; saveUI(); render(); };",
+"A.logout = () => { if (GS && Sync.tok) { const n = Sync.pending(); if (n && !Sync.sure) { Sync.sure = 1; setTimeout(() => { Sync.sure = 0; }, 6000); PK.forEach(p => Sync.flush(p)); return toast(tr('eUnsent', n), 'bad'); } Sync.forget(); } closeDlg(); LX = { p: ST.prop, msg: '' }; ST.user = null; FM = null; AU = {}; DL = {}; hrForget(); CH.msgs = []; Object.assign(DF, { q: '', cat: '', d: '', ph: '', type: '' }); FBN = { kind: 'bug', tx: '', ph: '' }; saveUI(); render(); };",
 "A.prop = p => { if (p === ST.prop || !can('area')) return; ST.prop = p; FM = null; AU = {}; closeDlg(); saveUI(); render(); scrollTo(0, 0); };",
 "",
 "/* ---------- frame ---------- */",
-"const TABS = [['home', 'home'], ['checks', 'checklist'], ['dash', 'chart-bar', 'mgr'], ['sop', 'clipboard-check'], ['docs', 'files'], ['staff', 'calendar-week'], ['fb', 'message-report'], ['stats', 'report-analytics', 'mgr']];",
+"const TABS = [['home', 'home'], ['checks', 'checklist'], ['dash', 'chart-bar', 'mgr'], ['sop', 'clipboard-check'], ['docs', 'files'], ['staff', 'calendar-week'], ['hr', 'users'], ['fb', 'message-report'], ['stats', 'report-analytics', 'mgr']];",
 "const tabsFor = () => TABS.filter(x => !x[2] || can(x[2]));",
 "function badge(k) {",
 "  if (k === 'checks') return lanes(ST.prop).bad.length;",
 "  if (k === 'sop' && can('mgr')) return db().audits.filter(a => a.st === 'submitted').length;",
 "  if (k === 'sop') return db().audits.filter(a => a.st === 'returned' && a.by === ST.user.id).length;",
+"  if (k === 'hr' && can('mgr')) return hWaiting().length;",
+"  if (k === 'staff' && can('mgr')) return Object.entries(db().appr).filter(([w, x]) => x.st === 'sent' && w >= addD(today(), -7)).length;",
 "  if (k === 'fb' && can('area')) return db().fb.filter(x => x.st === 'open').length;",
 "  return 0;",
 "}",
@@ -1801,7 +2910,8 @@ const PAGE = [
 "  if (ST.user && !USERS[Object.keys(USERS).find(c => USERS[c].id === ST.user.id)]) ST.user = null;",
 "  if (ST.user && !tabsFor().some(x => x[0] === ST.tab)) ST.tab = 'home';",
 "  document.title = ST.user ? tr('tab_' + ST.tab) + ' · ' + PROPS[ST.prop].name : tr('appName');",
-"  $('root').innerHTML = ST.user ? shell() : loginView();",
+"  if (KIO.on || ME.on) { document.body.dataset.p = ST.prop; document.body.dataset.v = 'self'; document.title = tr(KIO.on ? 'kioT' : 'meTitle') + ' · ' + PROPS[ST.prop].name; }",
+"  $('root').innerHTML = KIO.on ? kioView() : ME.on ? meView() : ST.user ? shell() : loginView();",
 "  if (ST.user) draw();",
 "}",
 "/** Redraw after a change without losing the place on the page. */",
@@ -1811,7 +2921,7 @@ const PAGE = [
 "addEventListener('offline', netBar);",
 "addEventListener('online', () => { if (!ST.user || GS) return; let n = 0; PK.forEach(p => { db(p).subs.forEach(s => { if (s.q) { s.q = 0; n++; } }); commit(p); }); netBar(); if (n) toast(tr('sentBack', n), 'ok'); });",
 "A.resetAsk = () => dlg(t('resetDemo'), `<p>${t('resetAsk')}</p>`, btn('close', '', t('cancel')) + btn('reset', '', t('resetDemo'), 'btn dan'));",
-"A.reset = () => { PK.forEach(p => { LS.set('db_' + p); delete DBS[p]; }); closeDlg(); FM = null; AU = {}; render(); toast(tr('resetDone'), 'ok'); };",
+"A.reset = () => { PK.forEach(p => { LS.set('db_' + p); delete DBS[p]; }); demoReset(); closeDlg(); FM = null; AU = {}; render(); toast(tr('resetDone'), 'ok'); };",
 "",
 "/* ---------- what needs doing ---------- */",
 "function lanes(p) {",
@@ -1826,6 +2936,9 @@ const PAGE = [
 "  if (lo.length) follow.push({ i: 'package', tt: t('lowN', lo.length), ts: lo.slice(0, 3).map(i => h(i.n)).join(' · '), a: 'tool', x: 'purchase' });",
 "  const rp = D.repairs.filter(x => x.st !== 'done');",
 "  if (rp.length) follow.push({ i: 'tool', tt: t('repN', rp.length), ts: t('oldest', dur(Math.max(...rp.map(x => minsSince(x.at))))), a: 'tool', x: 'repair' });",
+"  const wk = Object.entries(D.appr).filter(([k, x]) => k >= addD(d, -7) && (can('mgr') ? x.st === 'sent' : x.st === 'back' && x.by === ST.user.id)), hw = can('mgr') && HR[p] ? hWaiting().length : 0;",
+"  if (wk.length) follow.push({ i: 'calendar-week', tt: t(can('mgr') ? 'schAskN' : 'schBackN', wk.length), ts: wk.map(([k]) => fds(k) + ' – ' + fds(addD(k, 6))).join(' · '), a: 'schSee', x: wk[0][0] });",
+"  if (hw && p === ST.prop) follow.push({ i: 'users', tt: t('hWaitN', hw), ts: t('hWaitNs'), a: 'hrGo', x: 'now' });",
 "  const sub = D.audits.filter(a => a.st === 'submitted'), ret = D.audits.filter(a => a.st === 'returned'), fo = D.audits.filter(a => a.follow && a.follow < d && !D.audits.some(b => b.staff === a.staff && b.d > a.d));",
 "  if (sub.length && can('mgr')) follow.push({ i: 'clipboard-check', tt: t('subN', sub.length), ts: sub.slice(0, 3).map(a => esc(nm(a.staff))).join(' · '), a: 'sopTab', x: 'queue' });",
 "  if (ret.length) follow.push({ i: 'arrow-left', tt: t('retN', ret.length), ts: ret.map(a => esc(nm(a.staff))).join(' · '), a: 'sopTab', x: 'eval' });",
@@ -1877,7 +2990,7 @@ const PAGE = [
 "/* ---------- one listener for the whole page ---------- */",
 "document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const f = A[b.dataset.a]; if (f) { e.preventDefault(); f(b.dataset.x, b); } });",
 "document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'lform') signIn($('code').value); else if (A['sub_' + e.target.id]) A['sub_' + e.target.id](); });",
-"document.addEventListener('input', e => { const m = e.target.dataset.m; if (m) { const [o, ...path] = m.split('.'); let x = o === 'F' ? FM : o === 'U' ? AU.form : DL; path.slice(0, -1).forEach(k => { x = x[k] ??= {}; }); x[path[path.length - 1]] = e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : e.target.value; const w = e.target.closest('.wrong'); if (w) { w.classList.remove('wrong'); w.querySelector(':scope > .em')?.remove(); } if (o === 'F') formTyped(path); if (o === 'U') auTyped(path); } const lv = e.target.dataset.live; if (lv && A[lv]) A[lv](e.target.value, e.target); });",
+"document.addEventListener('input', e => { const m = e.target.dataset.m; if (m) { const [o, ...path] = m.split('.'); let x = o === 'F' ? FM : o === 'U' ? AU.form : o === 'S' ? HV.sf : DL; path.slice(0, -1).forEach(k => { x = x[k] ??= {}; }); x[path[path.length - 1]] = e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : e.target.value; const w = e.target.closest('.wrong'); if (w) { w.classList.remove('wrong'); w.querySelector(':scope > .em')?.remove(); } if (o === 'F') formTyped(path); if (o === 'U') auTyped(path); } const lv = e.target.dataset.live; if (lv && A[lv]) A[lv](e.target.value, e.target); });",
 "document.addEventListener('change', async e => { const c = e.target.dataset.c; if (c && A[c]) A[c](e.target.value, e.target); const ph = e.target.dataset.photo; if (ph && e.target.files[0]) { try { const u = await shrink(e.target.files[0]); PHOTO[ph.split(':')[0]]?.(u, ph.split(':')[1]); } catch (x) { toast(tr('photoBad'), 'bad'); } } });",
 "</script>",
 "<script>",
@@ -1891,7 +3004,7 @@ const PAGE = [
 "const picGet = async x => { const id = picId(x); if (!id) return x || ''; if (!PHC[id]) PHC[id] = (await Sync.call('apiPhoto', { t: Sync.tok, id })).url; return PHC[id]; };",
 "",
 "const readJ = s => { try { return JSON.parse(s); } catch (e) { return undefined; } };",
-"const LISTS = ['subs', 'alerts', 'repairs', 'hand', 'notices', 'audits', 'reqs', 'fb', 'log'], MAPS = ['stock', 'ordered', 'sched', 'pub', 'docs', 'rev'];",
+"const LISTS = ['subs', 'alerts', 'repairs', 'hand', 'notices', 'audits', 'reqs', 'fb', 'log'], MAPS = ['stock', 'ordered', 'sched', 'pub', 'appr', 'docs', 'rev'];",
 "const blankDb = () => ({ last: today(), start: Sync.start, ...Object.fromEntries(LISTS.map(k => [k, []])), ...Object.fromEntries(MAPS.map(k => [k, {}])) });",
 "/** All records of one property as key → JSON text. */",
 "function flat(D) { const m = new Map(); LISTS.forEach(k => D[k].forEach(x => m.set(k + '/' + x.id, JSON.stringify(x)))); MAPS.forEach(k => Object.entries(D[k]).forEach(([i, x]) => m.set(k + '/' + i, JSON.stringify(x)))); return m; }",
@@ -1905,7 +3018,7 @@ const PAGE = [
 "  tok: null, start: '', down: false, seen: {}, sent: {}, rev: {}, abs: {}, busy: {}, timer: {}, wait: 0, stale: false, drawn: 0,",
 "  /** Calls one function on the Google side. Refusals come back as an Error with .code. */",
 "  call: (fn, q) => new Promise((ok, no) => google.script.run",
-"    .withSuccessHandler(s => { const r = JSON.parse(s); if (r.err) no(Object.assign(new Error(r.err), { code: r.err })); else ok(r); })",
+"    .withSuccessHandler(s => { const r = JSON.parse(s); if (r.err) no(Object.assign(new Error(r.err), { code: r.err, more: r.more })); else ok(r); })",
 "    .withFailureHandler(e => no(Object.assign(new Error(String(e && e.message || e)), { code: 'NET' })))[fn](JSON.stringify(q))),",
 "  box: p => 'out_' + p + '_' + (ST.user ? ST.user.id : ''),",
 "",
@@ -1922,10 +3035,10 @@ const PAGE = [
 "    if (LX.busy) return; LX.busy = 1; LX.msg = ''; render();",
 "    try {",
 "      let dev = LS.get('dev', null); if (!dev) LS.set('dev', dev = uid() + uid());",
-"      const r = await this.call('apiLogin', { code, p: LX.p, dev }); LX.busy = 0; this.tok = r.t; LS.set('tok', r.t); ST.tab = 'home'; ST.prop = LX.p; this.enter(r); log('login'); scrollTo(0, 0);",
+"      const r = await this.call('apiLogin', { code, p: LX.p, dev }); LX.busy = 0; if (r.staff) return meIn(r.t); this.tok = r.t; LS.set('tok', r.t); ST.tab = 'home'; ST.prop = LX.p; this.enter(r); log('login'); scrollTo(0, 0);",
 "    } catch (e) { LX.busy = 0; LX.msg = e.code === 'LOCKED' ? tr('eLocked', 15) : tr({ CODE: 'eCodeBad', PLACE: 'ePlace' }[e.code] || 'eServer'); render(); $('code')?.focus({ preventScroll: true }); }",
 "  },",
-"  forget() { this.tok = null; LS.set('tok'); clearInterval(this.tick); PK.forEach(p => { delete DBS[p]; delete this.seen[p]; clearTimeout(this.timer[p]); }); this.sent = {}; this.down = false; },",
+"  forget() { this.tok = null; LS.set('tok'); clearInterval(this.tick); PK.forEach(p => { delete DBS[p]; delete this.seen[p]; clearTimeout(this.timer[p]); }); this.sent = {}; this.down = false; hrForget(); },",
 "  enter(r) {",
 "    CLK = r.now - Date.now() + (420 + new Date().getTimezoneOffset()) * 6e4; this.start = r.start; this.config(r.cfg);",
 "    ST.user = r.user; const mine = Object.keys(r.data); if (!mine.includes(ST.prop)) ST.prop = mine[0];",
@@ -1938,12 +3051,12 @@ const PAGE = [
 "      if (left.sent) { this.sent[p] = left.sent; left.sent.ops.forEach(([k, op]) => { const v = applyOp(S.has(k) ? JSON.parse(S.get(k)) : null, op); putRec(D, k, v); v == null ? S.delete(k) : S.set(k, JSON.stringify(v)); }); }",
 "      play(left.ops); this.touch(p);",
 "    });",
-"    saveUI(); render(); clearInterval(this.tick); this.tick = setInterval(() => this.poll(), 40000);",
+"    saveUI(); render(); hrLoad(ST.prop, undefined, 1).then(x => { if (x && ST.user) { this.stale = true; this.refresh(); } }); clearInterval(this.tick); this.tick = setInterval(() => this.poll(), 40000);",
 "  },",
 "  config(c) {",
 "    const fill = (o, x) => { Object.keys(o).forEach(k => { delete o[k]; }); Object.assign(o, x); }, at = (x, p) => x.place === 'all' || x.place === p;",
 "    fill(USERS, Object.fromEntries(c.users.map(u => [u.id, u]))); fill(WHO, {});",
-"    PK.forEach(p => { STAFF[p] = c.staff.filter(s => s.on && at(s, p) && DKEYS[p].includes(s.d)); PROPS[p].rooms = c.rooms.filter(r => r[0] === 'all' || r[0] === p).map(r => r[1]); });",
+"    PK.forEach(p => { STAFFX[p] = c.staff.filter(s => at(s, p) && DKEYS[p].includes(s.d)); STAFF[p] = STAFFX[p].filter(s => s.on); PROPS[p].rooms = c.rooms.filter(r => r[0] === 'all' || r[0] === p).map(r => r[1]); });",
 "    c.staff.concat(c.users).forEach(x => { WHO[x.id] = x; }); STOCK.splice(0, STOCK.length, ...c.stock);",
 "  },",
 "",
@@ -1979,7 +3092,7 @@ const PAGE = [
 "  },",
 "  pending() { return PK.reduce((n, p) => n + (this.seen[p] ? this.ops(p).length + (this.sent[p] ? this.sent[p].ops.length : 0) : 0), 0); },",
 "  mark() { clearTimeout(this.bar); this.bar = setTimeout(netBar, this.down ? 0 : 1500); },",
-"  poll() { if (document.visibilityState !== 'visible' || !ST.user) return; Object.keys(this.seen).forEach(p => this.flush(p)); if (Date.now() - this.drawn > 3e5) this.stale = true; this.refresh(); },",
+"  poll() { if (document.visibilityState !== 'visible' || !ST.user) return; Object.keys(this.seen).forEach(p => this.flush(p)); hrPoll(); if (Date.now() - this.drawn > 3e5) this.stale = true; this.refresh(); },",
 "  /** Shows other people's changes, but never while someone is typing or filling in a form. */",
 "  refresh() {",
 "    if (!this.stale || !ST.user || FM || AU.form || $('dlg').open || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;",
@@ -2278,6 +3391,385 @@ const PAGE = [
 "A.auPrint = async id => { const a = db().audits.find(x => x.id === id), g = grade(a), sg = await picGet(a.sign).catch(() => ''); printOut(t('auTitle', dn(a.dep)), `<p><b>${esc(nm(a.staff))}</b> · ${fd(a.d)} · ${t('sh_' + a.shift)}<br>${t('avgS')} <b>${f2(g.avg)}</b> · ${t('g_' + g.g)}</p><table><tr><th>#</th><th>${t('item')}</th><th>${t('score')}</th><th>${t('note')}</th></tr>${sopItems(a.dep).map((i, n) => `<tr><td>${n + 1}</td><td>${i.crit ? '★ ' : ''}${h(i.n)}</td><td class=\"${a.sc[i.k] >= 4 ? 'x' : ''}\">${a.sc[i.k]}</td><td>${h(a.notes[i.k])}</td></tr>`).join('')}</table><p>${t('auPlan')}: ${h(a.plan) || '–'} ${a.follow ? '· ' + t('auFollowD') + ' ' + fd(a.follow) : ''}</p><div class=\"sg\"><div>${t('evaluator')}<br>${esc(nm(a.by))}</div><div>${sg ? `<img src=\"${esc(sg)}\" alt=\"\"><br>` : ''}${t('auStaff')}<br>${esc(nm(a.staff))}</div>${a.hist.filter(x => x.a !== 'returned').map(x => `<div>${t('auh_' + x.a)}<br>${esc(nm(x.by))} ${fdt(x.at)}</div>`).join('')}</div>`); };",
 "</script>",
 "<script>",
+"/* People: today's board, employee files, clock times, leave, overtime, pay and the rules behind them.",
+"   These records are private, so they never join the shared daily data: they are fetched when needed through hrCall(),",
+"   and what comes back is already cut down to what this person may see. Every figure is worked out by js/hr-core.js. */",
+"const HR = {};            /* what this device has loaded, by place: { m, set, C, r, rev } */",
+"const HV = { tab: 'now', ym: '', q: '', dep: '', lf: 'wait', sf: null, all: 0 };",
+"const ME = { on: 0, tok: null, id: '', p: '' }, KIO = { on: 0, tok: null, p: '' };",
+"let HBUSY = 0;",
+"const nowT = () => ({ d: today(), m: nowMin(), s: stamp() });",
+"const hC = p => (HR[p || ST.prop] || {}).C || HRC.conf();",
+"const hR = () => (HR[ST.prop] || {}).r || {};",
+"const hget = (k, p) => { const H = HR[p || ST.prop]; return H && H.m.get(k) || null; };",
+"const hlist = (g, p) => { const H = HR[p || ST.prop], out = []; if (H) H.m.forEach((v, k) => { if (k.startsWith(g + '/')) out.push({ id: k.slice(g.length + 1), ...v }); }); return out; };",
+"const hrs = m => String(Math.round(m / 6) / 10);",
+"const hCode = (d, s) => ((ME.on ? HR[ST.prop].sched : db().sched)[d] || {})[s];",
+"const hType = k => k ? L(HRC.leaveType(hC(), k).n) : tr('hNoPaper');",
+"const hSpan = l => l.from === l.to ? fds(l.from) + (l.half ? ' ' + tr('hHalf') : '') : fds(l.from) + ' – ' + fds(l.to);",
+"const hWho = id => `<b>${esc(nm(id))}</b><small>${esc(WHO[id] && WHO[id].d ? dn(WHO[id].d) : '')}</small>`;",
+"",
+"/* ---------- to and from the private records ---------- */",
+"const hrCall = (a, q) => GS ? Sync.call('apiHr', { t: KIO.on ? KIO.tok : ME.on ? ME.tok : Sync.tok, a, ...q }) : hrDemo(a, q || {});",
+"function hrTake(p, r) {",
+"  const H = HR[p] = HR[p] || { m: new Map(), set: {}, C: HRC.conf(), r: {}, rev: 0, sched: {} };",
+"  (r.rows || []).forEach(([k, v]) => { if (v == null) H.m.delete(k); else H.m.set(k, v); });",
+"  if (r.set) { H.set = r.set; H.C = HRC.conf(r.set); H.m.set('set/main', r.set); } if (r.r) H.r = r.r; if (r.sched) H.sched = r.sched; if (r.rev) H.rev = r.rev; H.err = ''; return H;",
+"}",
+"const hrForget = () => { PK.forEach(p => { delete HR[p]; }); Object.assign(HV, { tab: 'now', ym: '', q: '', dep: '', lf: 'wait', sf: null, all: 0 }); };",
+"/** Fetches a month and the one before it. Resolves to true when something new came in. */",
+"async function hrLoad(p, ym, quiet) {",
+"  const H = HR[p], who = ST.user && ST.user.id;",
+"  try { const r = await hrCall('load', { p, ym, since: quiet && H ? H.rev : undefined }); if ((ST.user && ST.user.id) !== who || r.same) return false; hrTake(p, r); return true; }",
+"  catch (e) { if (!quiet) { HR[p] = HR[p] || null; HV.err = e.code || 'NET'; } return false; }",
+"}",
+"const hrPoll = () => { if (!ST.user || !HR[ST.prop] || HBUSY) return; hrLoad(ST.prop, HV.ym || undefined, 1).then(x => { if (x) { Sync.stale = true; Sync.refresh(); } }); };",
+"const HERR = { HAVE: 'heHave', MANY: 'heMany', CODE: 'heCode', NOCODE: 'heNocode', LOCKED: 'heLocked', OWN: 'heOwn', NOGEO: 'heNogeo', NOPOS: 'heNopos', FAR: 'heFar', PHOTO: 'hePhoto', DENIED: 'heDenied', PLACE: 'heDenied', LONG: 'heLong', BAD: 'heBad', AUTH: 'eSession' };",
+"const hrWhy = e => HERR[e.code] ? tr(HERR[e.code], e.more && e.more.m) : tr('eServer');",
+"/** One action at a time: the buttons rest until the answer is back. */",
+"async function hrDo(f) { if (HBUSY) return false; HBUSY = 1; document.body.classList.add('busy'); try { await f(); return true; } catch (e) { toast(hrWhy(e), 'bad'); return false; } finally { HBUSY = 0; document.body.classList.remove('busy'); } }",
+"/** Saves records: [[key, whole new value], …]. Only what changed is sent. */",
+"async function hrSave(list, msg) {",
+"  const p = ST.prop, H = HR[p], ops = list.map(([k, v]) => [k, diffOp(k, H.m.has(k) ? JSON.stringify(H.m.get(k)) : undefined, JSON.stringify(v), true)]).filter(x => x[1]);",
+"  return hrDo(async () => {",
+"    for (let i = 0; i < ops.length; i += 150) { const was = H.rev, r = await hrCall('save', { p, ops: ops.slice(i, i + 150) }); hrTake(p, r); if (r.bad.length) throw Object.assign(new Error(), { code: 'DENIED' }); if (r.rev && r.rev !== was + 1) hrLoad(p, HV.ym || undefined).then(() => { if (GS) { Sync.stale = true; Sync.refresh(); } }); }",
+"    if (msg !== '') toast(tr(msg || 'saved'), 'ok');",
+"  });",
+"}",
+"",
+"/* ---------- people and months ---------- */",
+"const hYm = () => HV.ym || HRC.monthOf(hC(), today());",
+"/** Everyone who worked here in the month, including people who have left since. */",
+"const hPeople = ym => { const a = HRC.period(hC(), ym || hYm()).a; return (STAFFX[ST.prop] || []).filter(s => { const e = hget('emp/' + s.id) || {}; return s.on !== false && !(e.end && e.end < a) || !!e.end && e.end >= a; }); };",
+"const byDept = l => DKEYS[ST.prop].map(k => [k, l.filter(s => s.d === k)]).filter(x => x[1].length);",
+"/** The month of one person, or of everyone when called once with a list. */",
+"function hSheets(list, ym, a, b) {",
+"  const C = hC(), P = HRC.period(C, ym || hYm()), lv = hlist('leave'), ot = hlist('ot'), now = nowT(), sched = ME.on ? HR[ST.prop].sched : db().sched;",
+"  return list.map(s => HRC.sheet(C, { s, e: hget('emp/' + s.id), p: ST.prop, a: a || P.a, b: b || P.b, sched, att: m => hget('att/' + m + '_' + s.id), leaves: lv, ots: ot, now }));",
+"}",
+"const HST = { plan: 'idle', none: 'idle', off: 'idle', leave: 'soon', hol: 'idle', abs: 'bad', notin: 'bad', in: 'ok', ok: 'ok', late: 'warn', early: 'warn', noin: 'bad', noout: 'bad', rest: 'soon', free: 'warn' };",
+"const hPill = r => pill(r.st === 'in' && r.late ? 'warn' : HST[r.st], t('hs_' + r.st) + (r.st === 'leave' && r.leave ? ' · ' + esc(hType(r.leave.k)) : '') + (r.late && (r.st === 'late' || r.st === 'in') ? ' ' + t('hMin', r.late) : r.early && r.st === 'early' ? ' ' + t('hMin', r.early) : ''));",
+"const hTimes = r => ((r.rec || {}).w || []).map(w => (w.i || '?') + ' – ' + (w.o || (r.st === 'in' ? '…' : '?'))).join(', ');",
+"const hShift = (s, d, c) => { const x = HRC.shift(hC(), ST.prop, s.d, c); return x ? tr('sh_' + c) + ' ' + HRC.hhmm(x.a) + '–' + HRC.hhmm(x.b) : c ? tr('sh_' + c) : tr('hNoShift'); };",
+"const mNav = () => { const ym = hYm(), P = HRC.period(hC(), ym); return `<div class=\"mnav\">${btn('hYm', -1, ic('arrow-left'), 'ib', `aria-label=\"${t('hPrevM')}\"`)}<b class=\"num\">${esc(monName(ym))}${hC().cut ? `<small>${fds(P.a)} – ${fds(P.b)}</small>` : ''}</b>${btn('hYm', 1, ic('arrow-right'), 'ib', `aria-label=\"${t('hNextM')}\" ${ym >= HRC.addM(HRC.monthOf(hC(), today()), 1) ? 'disabled' : ''}`)}</div>`; };",
+"A.hYm = n => { HV.ym = HRC.addM(hYm(), +n); redraw(); hrLoad(ST.prop, HV.ym).then(() => redraw()); };",
+"",
+"/* ---------- page ---------- */",
+"const HTABS = [['now', 'sup'], ['emp', 'mgr'], ['time', 'sup'], ['leave', 'sup'], ['ot', 'sup'], ['pay', 'pay'], ['set', 'set']], HVIEW = {};",
+"VIEW.hr = () => {",
+"  const p = ST.prop, H = HR[p];",
+"  if (!H) { if (!HV.err) { if (!HV.going) { HV.going = 1; hrLoad(p).then(() => { HV.going = 0; if (ST.user && ST.tab === 'hr') redraw(); }); } return `<div class=\"w pg\"><div class=\"ph\"><h1>${t('hrT')}</h1></div><p class=\"empty\" role=\"status\">${ic('refresh')}<span>${t('loading')}</span></p></div>`; } const e = HV.err; return `<div class=\"w pg\"><div class=\"ph\"><h1>${t('hrT')}</h1></div><p class=\"tip bad\">${ic('wifi-off')}<span>${esc(hrWhy({ code: e }))}</span>${btn('hrAgain', '', ic('refresh') + t('tryAgain'), 'btn')}</p></div>`; }",
+"  const tabs = HTABS.filter(x => H.r[x[1]]); if (!tabs.some(x => x[0] === HV.tab)) HV.tab = 'now'; const wait = hWaiting().length;",
+"  return `<div class=\"w pg\"><div class=\"ph\"><h1>${t('hrT')}</h1></div><div class=\"chips scroll\" role=\"group\" aria-label=\"${t('tab_hr')}\">${tabs.map(([k]) => btn('hrTab', k, t('ht_' + k) + (k === 'now' && wait && H.r.mgr ? `<i class=\"bn\">${wait}</i>` : ''), 'chip', `aria-pressed=\"${k === HV.tab}\"`)).join('')}</div>${HVIEW[HV.tab]()}</div>`;",
+"};",
+"A.hrAgain = () => { HV.err = ''; delete HR[ST.prop]; redraw(); };",
+"A.hrTab = k => { HV.tab = k; HV.sf = null; redraw(); document.querySelector('.chips [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); };",
+"A.hrGo = k => { HV.tab = k || 'now'; A.go('hr'); };",
+"const hWaiting = () => [...hlist('leave').filter(x => x.st === 'wait').map(x => ({ ...x, g: 'leave' })), ...hlist('ot').filter(x => x.st === 'wait').map(x => ({ ...x, g: 'ot' }))].filter(x => WHO[x.s]).sort((a, b) => String(a.at).localeCompare(b.at));",
+"",
+"/* ================= today ================= */",
+"/** Who is here now. Someone still on last night's shift counts as here. */",
+"const hBoard = () => { const d = today(), l = (STAFFX[ST.prop] || []).filter(s => s.on !== false && !((hget('emp/' + s.id) || {}).end < d)); return hSheets(l, null, addD(d, -1), d).map(m => { const [a, b] = m.days.length > 1 ? m.days : [null, m.days[0]]; return { s: m.s, r: a && a.st === 'in' ? a : b }; }).filter(x => x.r); };",
+"const reqRow = x => { const act = x.st === 'wait' && hR().mgr, body = `<span class=\"rqi\">${ic(x.g === 'ot' ? 'clock' : 'calendar-week')}</span><span class=\"rqt\">${hWho(x.s)}<span>${x.g === 'ot' ? `${t('ht_ot')} ${fds(x.d)} ${x.a}–${x.b}` : `${esc(hType(x.k))} ${hSpan(x)} · ${t('hDaysN', x.days)}`}${x.why ? ` · ${esc(x.why)}` : ''}</span></span>`; return act ? `<div class=\"rq\">${body}<div class=\"acts\">${btn('hNo', x.g + '|' + x.id, t('hRefuse'), 'btn') + btn('hOk', x.g + '|' + x.id, t('hApprove'), 'btn pri')}</div></div>` : btn('hReq', x.g + '|' + x.id, body + pill({ wait: 'warn', ok: 'ok', no: 'bad', off: 'idle' }[x.st], t('hq_' + x.st)), 'rq'); };",
+"HVIEW.now = () => {",
+"  const B = hBoard(), n = f => B.filter(x => f(x.r)).length, W = hWaiting(), mg = hR().mgr, d = today(), fix = [], more = [];",
+"  if (mg) hSheets(hPeople(), null, addD(d, -14), d).forEach(m => m.days.forEach(r => { if (r.bad && r.st !== 'in') fix.push([m.s, r]); if (r.more && r.st !== 'in') more.push([m.s, r]); }));",
+"  const ask = Object.entries(db().appr).filter(([k, x]) => x.st === 'sent' && k >= addD(d, -7)), cap = HV.all ? 99 : 5, cut = (l, f) => l.slice(0, cap).map(f).join('') + (l.length > 5 ? btn('hAll', '', HV.all ? t('less') : t('showAll', l.length), 'lnk') : '');",
+"  return `<div class=\"kpis k5\"><div><small>${t('hkIn')}</small><b class=\"num\">${n(r => r.st === 'in')}</b></div><div><small>${t('hkLate')}</small><b class=\"num\">${n(r => r.late > 0)}</b></div><div><small>${t('hkMiss')}</small><b class=\"num\">${n(r => r.st === 'notin' || r.st === 'abs')}</b></div><div><small>${t('hkOff')}</small><b class=\"num\">${n(r => r.st === 'off')}</b></div><div><small>${t('hkLeave')}</small><b class=\"num\">${n(r => r.st === 'leave')}</b></div></div>",
+"  ${mg && ask.length ? ask.map(([k, x]) => `<p class=\"tip\">${ic('calendar-week')}<span>${t('hSchAsk', fds(k) + ' – ' + fds(addD(k, 6)), nm(x.by))}</span>${btn('schSee', k, t('hCheckIt'), 'btn pri')}</p>`).join('') : ''}",
+"  ${W.length ? `<section class=\"card\"><h2>${t(mg ? 'hWaitMe' : 'hWaitMgr')} <small>${W.length}</small></h2>${cut(W, reqRow)}</section>` : ''}",
+"  ${mg && (fix.length || more.length) ? `<div class=\"${fix.length && more.length ? 'info two gap' : ''}\">${fix.length ? `<section class=\"card\"><h2>${t('hFix')} <small>${fix.length}</small></h2><p class=\"mut\">${t('hFixS')}</p>${cut(fix.reverse(), ([s, r]) => btn('hDay', s.id + '|' + r.d, `<span>${h(s.n)}<small>${fds(r.d)} ${esc(hTimes(r))}</small></span>${hPill(r)}`, 'rw'))}</section>` : ''}${more.length ? `<section class=\"card\"><h2>${t('hMore')} <small>${more.length}</small></h2><p class=\"mut\">${t('hMoreS')}</p>${cut(more.reverse(), ([s, r]) => btn('hDay', s.id + '|' + r.d, `<span>${h(s.n)}<small>${fds(r.d)} ${HRC.hhmm(r.more[0])}–${HRC.hhmm(r.more[1])}</small></span>${pill('soon', t('hHours', hrs(r.more[1] - r.more[0])))}`, 'rw'))}</section>` : ''}</div>` : ''}",
+"  <section class=\"card\"><div class=\"ch\"><h2>${t('hBoard')}</h2>${mg ? btn('kioAsk', '', ic('clock') + t('kioMake'), 'btn') : ''}</div><div class=\"brd\">${byDept(B.map(x => x.s)).map(([k, l]) => `<div><h3>${esc(dn(k))}</h3>${l.map(s => { const r = B.find(x => x.s.id === s.id).r; return btn('hDay', s.id + '|' + r.d, `<span>${h(s.n)}<small>${esc(hTimes(r) || hShift(s, r.d, r.code))}</small></span>${hPill(r)}`, 'rw'); }).join('')}</div>`).join('')}</div></section>`;",
+"};",
+"A.hAll = () => { HV.all = !HV.all; redraw(); };",
+"A.schSee = k => { WK = Math.max(-1, Math.min(4, Math.round(diffD(monday(today()), k) / 7))); A.go('staff'); };",
+"",
+"/* ---------- a request, and the decision on it ---------- */",
+"const reqOf = x => { const [g, id] = x.split('|'); return [g, id, hget(g + '/' + id)]; };",
+"function reqInfo(g, v) {",
+"  const C = hC(), rowsI = [], add = (a, b) => rowsI.push(`<div class=\"rw\"><span>${a}</span><b class=\"num\">${b}</b></div>`); let warn = [];",
+"  if (g === 'leave') {",
+"    const b = HRC.balance(C, hget('emp/' + v.s), v.s, hlist('leave'), v.k, v.from), T = HRC.leaveType(C, v.k); add(t('hLvDates'), hSpan(v)); add(t('hLvUse'), t('hDaysN', v.days)); add(t('hLvLeft'), b.max == null ? t('hNoLimit') : t('hLeftOf', b.left, b.max)); add(t('hLvPaid'), T.pay + '%'); if (T.cert) add(t('hCert'), v.ph ? t('hYes') : t('hNoYet')); if (v.cover) add(t('hCover'), esc(v.cover)); if (v.tel) add(t('hTel'), esc(v.tel));",
+"    if (v.st === 'wait' && !ME.on) { if (b.early) warn.push(tr('hwEarly', T.sm)); else if (b.left != null && +v.days > b.left) warn.push(tr('hwOver')); const s = WHO[v.s]; if (s) HRC.range(v.from, v.to).slice(0, 14).forEach(d => { const t2 = STAFF[ST.prop].filter(q => q.d === s.d && q.id !== s.id); if ('MAN'.includes(hCode(d, v.s) || '-') && t2.length && !t2.some(q => 'MAN'.includes(hCode(d, q.id) || '-'))) warn.push(tr('hwEmpty', fds(d), dn(s.d))); }); }",
+"  } else {",
+"    const n = ((HRC.min(v.b) - HRC.min(v.a) + 1440) % 1440), ym = HRC.monthOf(C, v.d), m = WHO[v.s] ? hSheets([WHO[v.s]], ym)[0] : null, done = m ? m.ot : 0, r = m && m.days.find(x => x.d === v.d); add(t('hOtWhen'), `${fd(v.d)} ${v.a}–${v.b}`); add(t('hOtAsk'), t('hHours', hrs(n))); if (r) { add(t('hClocked'), esc(hTimes(r) || '–')); if (v.st === 'ok') add(t('hOtPaid'), t('hHours', hrs(r.ot.min))); } add(t('hOtMonth'), t('hHours', hrs(done)) + ' / ' + C.otMonth);",
+"    if (v.st === 'wait') { if (n > C.otDay * 60) warn.push(tr('hwOtDay', C.otDay)); if (done + n > C.otMonth * 60) warn.push(tr('hwOtMonth', C.otMonth)); }",
+"  }",
+"  return `${rowsI.join('')}${v.why ? `<p>${esc(v.why)}</p>` : ''}${v.ph && !ME.on ? thumbs([v.ph]) : ''}${warn.map(x => `<p class=\"tip bad\">${ic('alert-triangle')}<span>${esc(x)}</span></p>`).join('')}${!ME.on && (v.hist || []).length ? `<div>${v.hist.map(x => `<div class=\"tl\"><p>${t('hq_' + x.a)}${x.n ? ' · ' + esc(x.n) : ''}</p><small>${esc(nm(x.by))} · ${fdt(x.at)}</small></div>`).join('')}</div>` : ''}`;",
+"}",
+"A.hReq = x => { const [g, id, v] = reqOf(x); if (!v) return; const mine = ME.on || v.by === (ST.user || {}).id, mg = hR().mgr; DL = {}; dlg(g === 'ot' ? t('ht_ot') : esc(hType(v.k)), `<div class=\"rh\"><div>${hWho(v.s)}</div>${pill({ wait: 'warn', ok: 'ok', no: 'bad', off: 'idle' }[v.st], t('hq_' + v.st))}</div>${reqInfo(g, v)}${v.st === 'wait' && mg ? field(t('noteOpt'), '<input id=\"hqN\" data-m=\"D.rn\">') : ''}`, v.st === 'wait' ? (mg ? btn('hNo', x, t('hRefuse'), 'btn') + btn('hOk', x, t('hApprove'), 'btn pri') : mine ? btn('hBack', x, t('hTakeBack'), 'btn dan') : '') : v.st === 'ok' && mg ? btn('hBack', x, t('hCancel'), 'btn dan') : ''); };",
+"/** Puts leave on the schedule, or gives the earlier shifts back. */",
+"function schedLeave(v, on) { const D = db(), was = {}; HRC.range(v.from, v.to).forEach(d => { const c = (D.sched[d] || {})[v.s]; if (on) { if (c !== 'O' && c !== 'L' && !v.half) { was[d] = c || ''; } } else if ((v.was || {})[d] != null && c === 'L') { if (v.was[d]) D.sched[d][v.s] = v.was[d]; else delete D.sched[d][v.s]; } }); if (on) return was; commit(); }",
+"async function decide(x, st) {",
+"  const [g, id, v] = reqOf(x); if (!v) return; const note = (DL.rn || '').trim(), nx = { ...v, st, note: note || undefined }; if (g === 'leave' && st === 'ok') nx.was = schedLeave(v, 1);",
+"  if (!await hrSave([[g + '/' + id, nx]], { ok: 'hOkDone', no: 'hNoDone', off: 'hOffDone' }[st])) return;",
+"  if (g === 'leave' && !ME.on) { if (st === 'ok') { const D = db(); Object.keys(nx.was).forEach(d => { (D.sched[d] = D.sched[d] || {})[v.s] = 'L'; }); commit(); } else if (v.st === 'ok') schedLeave(v, 0); } closeDlg(); redraw();",
+"}",
+"A.hOk = x => { const [g, , v] = reqOf(x); if (!$('dlg').open && v && /tip bad/.test(reqInfo(g, v))) return A.hReq(x); decide(x, 'ok'); };",
+"A.hNo = x => { if (!$('dlg').open) { A.hReq(x); return $('hqN')?.focus(); } decide(x, 'no'); };",
+"A.hBack = x => decide(x, 'off');",
+"",
+"/* ================= clock times ================= */",
+"HVIEW.time = () => {",
+"  const P = hPeople(), M = hSheets(P), by = id => M.find(m => m.s.id === id), tot = f => M.reduce((n, m) => n + f(m), 0);",
+"  return `<div class=\"ch\">${mNav()}<div class=\"acts\">${btn('hTimeCsv', '', ic('download') + 'CSV', 'btn outb')}</div></div><p class=\"mut\">${t('hTimeS')}</p>",
+"  <section class=\"card np\"><div class=\"scroll\"><table class=\"hrt\"><thead><tr><th class=\"name\">${t('name')}</th><th class=\"n\">${t('hcWork')}</th><th class=\"n\">${t('hcHours')}</th><th class=\"n\">${t('hcLate')}</th><th class=\"n\">${t('hcAbs')}</th><th class=\"n\">${t('hkLeave')}</th><th class=\"n\">${t('ht_ot')}</th><th class=\"n\">${t('hcFix')}</th></tr></thead>${byDept(P).map(([k, l]) => `<tbody><tr class=\"dh2\"><th class=\"name\" colspan=\"8\">${esc(dn(k))}</th></tr>${l.map(s => { const m = by(s.id), lv = Object.values(m.lv).reduce((a, b) => a + b, 0); return `<tr><th class=\"name\" scope=\"row\">${btn('hPer', s.id, h(s.n), 'lnk')}</th><td class=\"n\">${m.n.work}</td><td class=\"n\">${hrs(m.reg)}</td><td class=\"n\">${m.n.late ? `${m.n.late}<small>${t('hMin', m.n.lateMin)}</small>` : '–'}</td><td class=\"n ${m.n.abs ? 'bad' : ''}\">${m.n.abs || '–'}</td><td class=\"n\">${lv || '–'}</td><td class=\"n\">${m.ot ? hrs(m.ot) : '–'}</td><td class=\"n ${m.fix ? 'bad' : ''}\">${m.fix || '–'}</td></tr>`; }).join('')}</tbody>`).join('')}<tfoot><tr><th class=\"name\">${t('hTotal')}</th><td class=\"n\">${tot(m => m.n.work)}</td><td class=\"n\">${hrs(tot(m => m.reg))}</td><td class=\"n\">${tot(m => m.n.late)}</td><td class=\"n\">${tot(m => m.n.abs)}</td><td></td><td class=\"n\">${hrs(tot(m => m.ot))}</td><td class=\"n\">${tot(m => m.fix)}</td></tr></tfoot></table></div></section>`;",
+"};",
+"/** One person's month, day by day. */",
+"const perRows = (m, act) => m.days.filter(r => r.d <= today()).reverse().map(r => { const in1 = `<span>${h(DOW[dparse(r.d).getDay()])} ${fds(r.d)}<small>${esc(hShift(m.s, r.d, r.code))}${r.hol ? ' · ' + h(r.hol.n) : ''}</small></span><span class=\"num tmz\">${esc(hTimes(r) || '')}${r.ot.min ? `<small>${t('ht_ot')} ${t('hHours', hrs(r.ot.min))}</small>` : r.more && r.st !== 'in' ? `<small class=\"mor\">${t('hExtra', hrs(r.more[1] - r.more[0]))}</small>` : ''}</span>${hPill(r)}`; return act ? btn('hDay', m.s.id + '|' + r.d, in1, 'rw') : `<div class=\"rw\">${in1}</div>`; }).join('') || empty(t('noData'));",
+"A.hPer = id => { const m = hSheets([WHO[id]])[0]; dlg(`${h(WHO[id].n)} · ${esc(monName(hYm()))}`, `<div class=\"kpis\"><div><small>${t('hcWork')}</small><b class=\"num\">${m.n.work}</b></div><div><small>${t('hcHours')}</small><b class=\"num\">${hrs(m.reg)}</b></div><div><small>${t('hcLate')}</small><b class=\"num\">${m.n.late}</b><span>${t('hMin', m.n.lateMin)}</span></div><div><small>${t('ht_ot')}</small><b class=\"num\">${hrs(m.ot)}</b></div></div><div>${perRows(m, 1)}</div>`, btn('hPerPrint', id, ic('printer') + t('print'), 'btn outb'), 'wide'); };",
+"A.hPerPrint = id => { const m = hSheets([WHO[id]])[0]; printOut(`${t('hSheetT')} ${h(WHO[id].n)} · ${esc(monName(hYm()))}`, `<table><tr><th>${t('hDate')}</th><th>${t('hShiftT')}</th><th>${t('hClocked')}</th><th class=\"n\">${t('hcHours')}</th><th class=\"n\">${t('hcLate')}</th><th class=\"n\">${t('ht_ot')}</th><th>${t('hState')}</th></tr>${m.days.map(r => `<tr><td>${h(DOW[dparse(r.d).getDay()])} ${fds(r.d)}</td><td>${esc(hShift(m.s, r.d, r.code))}</td><td>${esc(hTimes(r))}</td><td class=\"n\">${r.reg ? hrs(r.reg) : ''}</td><td class=\"n\">${r.late || ''}</td><td class=\"n\">${r.ot.min ? hrs(r.ot.min) : ''}</td><td>${r.st === 'plan' || r.st === 'none' ? '' : t('hs_' + r.st)}</td></tr>`).join('')}<tr><th colspan=\"3\">${t('hTotal')}</th><th class=\"n\">${hrs(m.reg)}</th><th class=\"n\">${m.n.lateMin}</th><th class=\"n\">${hrs(m.ot)}</th><th></th></tr></table><div class=\"sg\"><div>${t('hSignStaff')}</div><div>${t('approvedBy')}</div></div>`); };",
+"A.hTimeCsv = () => { const P = hPeople(), M = hSheets(P); saveFile(`timesheet-${ST.prop}-${hYm()}.csv`, csv([[tr('name'), tr('dept'), tr('hDate'), tr('hShiftT'), tr('hClocked'), tr('hcHours'), tr('hcLate'), tr('ht_ot'), tr('hState')], ...M.flatMap(m => m.days.filter(r => r.d <= today()).map(r => [L(m.s.n), dn(m.s.d), r.d, hShift(m.s, r.d, r.code), hTimes(r), hrs(r.reg), r.late, hrs(r.ot.min), tr('hs_' + r.st)]))])); };",
+"/** One day of one person: correct the times, approve extra time. */",
+"A.hDay = x => {",
+"  const [id, d] = x.split('|'), s = WHO[id], m = hSheets([s], HRC.monthOf(hC(), d))[0], r = m.days.find(q => q.d === d); if (!r) return; const rec = r.rec || { w: [] }, mg = hR().mgr; DL = { x, w: rec.w.length ? rec.w.map(q => ({ ...q })) : [{}], n: rec.n || '' };",
+"  const ph = rec.w.flatMap(w => [w.ip, w.op]).filter(Boolean), via = [...new Set(rec.w.flatMap(w => [w.iv, w.ov]).filter(Boolean))];",
+"  dlg(`${h(s.n)} · ${fds(d)}`, `<div class=\"rh\"><span>${esc(hShift(s, d, r.code))}${r.hol ? ' · ' + h(r.hol.n) : ''}</span>${hPill(r)}</div><div id=\"hdW\">${hdW(mg)}</div>${via.length ? `<p class=\"mut\">${via.map(v => t('hv_' + v)).join(' · ')}</p>` : ''}${thumbs(ph)}",
+"  ${mg ? field(t('hFixWhy'), `<input id=\"hdN\" data-m=\"D.n\" value=\"${esc(DL.n)}\">`) : rec.n ? `<p>${esc(rec.n)}</p>` : ''}",
+"  ${r.ots.map(o => reqRow({ ...o, g: 'ot' })).join('')}${mg && r.more && r.st !== 'in' ? `<p class=\"tip\">${ic('clock')}<span>${t('hFound', HRC.hhmm(r.more[0]) + '–' + HRC.hhmm(r.more[1]), hrs(r.more[1] - r.more[0]))}</span>${btn('hTakeOt', x, t('hApproveOt'), 'btn pri')}</p>` : ''}",
+"  ${(rec.e || []).length ? `<details><summary>${t('hEdits', rec.e.length)}</summary>${rec.e.map(e => `<div class=\"tl\"><p class=\"num\">${esc(e.was || tr('hEmpty'))}</p><small>${esc(nm(e.by))} · ${fdt(e.at)}</small></div>`).join('')}</details>` : ''}`, mg && d <= today() ? btn('hDaySave', x, t('save'), 'btn pri') : '');",
+"};",
+"const hdW = ed => DL.w.map((w, i) => `<div class=\"g2 pr\">${field(t('hIn'), `<input type=\"time\" id=\"hdi${i}\" data-m=\"D.w.${i}.i\" value=\"${esc(w.i || '')}\" ${ed ? '' : 'disabled'}>`)}${field(t('hOut'), `<input type=\"time\" id=\"hdo${i}\" data-m=\"D.w.${i}.o\" value=\"${esc(w.o || '')}\" ${ed ? '' : 'disabled'}>`)}</div>`).join('') + (ed && DL.w.length < 4 ? btn('hdAdd', '', ic('plus') + t('hAddPair'), 'lnk') : '');",
+"A.hdAdd = () => { DL.w.push({}); $('hdW').innerHTML = hdW(1); };",
+"A.hDaySave = async x => {",
+"  const [id, d] = x.split('|'), ym = d.slice(0, 7), dd = d.slice(8), k = 'att/' + ym + '_' + id, cur = hget(k) || {}, sh = HRC.shift(hC(), ST.prop, WHO[id].d, hCode(d, id)), w = DL.w.filter(q => q.i || q.o).map(q => { const o = { ...q }; ['i', 'o'].forEach(c => { if (!o[c]) ['', 'v', 'p', 'l'].forEach(z => delete o[c + z]); }); if (sh && sh.b > 1440 && o.i && o.i < '12:00') o.x = 1; else delete o.x; return o; });",
+"  if (w.some(q => q.i && q.i === q.o)) return err('hdo0', tr('heSame')); if (!(cur[dd] || {}).w && !w.length) return closeDlg(); if (await hrSave([[k, { ...cur, [dd]: { ...(cur[dd] || {}), w, n: DL.n.trim() } }]])) { closeDlg(); redraw(); }",
+"};",
+"A.hTakeOt = async x => { const [id, d] = x.split('|'), r = hSheets([WHO[id]], HRC.monthOf(hC(), d))[0].days.find(q => q.d === d); if (!r || !r.more) return; if (await hrSave([['ot/' + uid(), { s: id, d, a: HRC.hhmm(r.more[0]), b: HRC.hhmm(r.more[1]), why: tr('hFromClock'), st: 'ok' }]], 'hOkDone')) { closeDlg(); redraw(); } };",
+"",
+"/* ================= leave ================= */",
+"HVIEW.leave = () => {",
+"  const C = hC(), all = hlist('leave').filter(x => WHO[x.s]).sort((a, b) => b.from.localeCompare(a.from)), f = HV.lf, l = all.filter(x => f === 'all' || (f === 'wait' ? x.st === 'wait' : x.st === 'ok' && x.to >= today())), T = C.lt.filter(x => x.on), on = today();",
+"  return `<div class=\"ch\">${seg('hLf', f, [['wait', t('hq_wait')], ['soon', t('hlSoon')], ['all', t('all')]])}${btn('hLvNew', '', ic('plus') + t('hLvNew'), 'btn pri')}</div>",
+"  <section class=\"card\">${l.slice(0, HV.all ? 400 : 12).map(x => reqRow({ ...x, g: 'leave' })).join('') || empty(t('hNoReq'))}${l.length > 12 ? btn('hAll', '', HV.all ? t('less') : t('showAll', l.length), 'lnk') : ''}</section>",
+"  ${hR().mgr ? `<section class=\"card np\"><h2 class=\"inh\">${t('hBal', on.slice(0, 4))}</h2><p class=\"mut inh\">${t('hBalS')}</p><div class=\"scroll\"><table class=\"hrt\"><thead><tr><th class=\"name\">${t('name')}</th>${T.map(x => `<th class=\"n\">${h(x.n)}</th>`).join('')}</tr></thead><tbody>${hPeople().map(s => `<tr><th class=\"name\" scope=\"row\">${h(s.n)}<small>${esc(dn(s.d))}</small></th>${T.map(x => { const b = HRC.balance(C, hget('emp/' + s.id), s.id, all, x.k, on); return `<td class=\"n ${b.left != null && b.left < 0 ? 'bad' : ''}\">${b.max == null ? (b.used || '–') : b.early ? `<span title=\"${t('hwEarly', x.sm)}\">${b.used || '–'}</span>` : b.used + ' / ' + b.max}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></section>` : ''}",
+"  <section class=\"card\"><div class=\"ch\"><h2>${t('hTypes')}</h2>${hR().set ? btn('hLt', '', ic('plus') + t('hTypeNew'), 'btn') : ''}</div>${C.lt.map(x => `<div class=\"rw ${x.on ? '' : 'arch'}\"><span><b>${h(x.n)}</b><small>${[x.days ? t('hPerYear', x.days) : t('hNoLimit'), t('hPaidN', x.pay), x.sm ? t('hAfterM', x.sm) : '', x.cert ? t('hCert') : '', x.cal ? t('hCal') : '', x.on ? '' : t('hOffT')].filter(Boolean).join(' · ')}</small>${x.tx ? `<small>${esc(x.tx)}</small>` : ''}</span>${hR().set ? btn('hLt', x.k, t('edit'), 'btn') : ''}</div>`).join('')}</section>`;",
+"};",
+"A.hLf = v => { HV.lf = v; redraw(); };",
+"/** Adding a kind of leave, or changing its details. */",
+"A.hLt = k => { const x = k ? HRC.leaveType(hC(), k) : { k: '', n: ['', '', ''], days: 0, pay: 100, sm: 0, cert: 0, cal: 0, on: 1, tx: '' }; DL = { k, n: { ...x.n }, days: x.days, pay: x.pay, sm: x.sm, cert: x.cert, cal: x.cal, on: x.on, tx: x.tx }; const cb = (m, tx) => `<label class=\"cb\"><input type=\"checkbox\" data-m=\"D.${m}\" ${DL[m] ? 'checked' : ''}><span>${tx}</span></label>`; dlg(k ? h(x.n) : t('hTypeNew'), `<div class=\"g3\">${['ไทย', 'ລາວ', 'English'].map((l, i) => field(t('name') + ' ' + l, `<input id=\"ltn${i}\" data-m=\"D.n.${i}\" value=\"${esc(DL.n[i])}\">`, !i)).join('')}</div><div class=\"g3\">${field(t('hlDays'), `<input id=\"ltd\" inputmode=\"decimal\" data-m=\"D.days\" value=\"${DL.days}\">`)}${field(t('hlPay'), `<input id=\"ltp\" inputmode=\"decimal\" data-m=\"D.pay\" value=\"${DL.pay}\">`)}${field(t('hlSm'), `<input id=\"lts\" inputmode=\"numeric\" data-m=\"D.sm\" value=\"${DL.sm}\">`)}</div>${cb('cert', t('hlCert'))}${cb('cal', t('hlCal'))}${cb('on', t('hlOn'))}${field(t('hlTx'), `<textarea id=\"ltx\" rows=\"2\" data-m=\"D.tx\">${esc(DL.tx)}</textarea>`)}`, btn('hLtSave', '', t('save'), 'btn pri')); };",
+"A.hLtSave = async () => { const n = [0, 1, 2].map(i => String(DL.n[i] || '').trim()), any = n.find(Boolean), days = num(DL.days), pay = num(DL.pay), sm = num(DL.sm); if (!any) return err('ltn0', tr('eTx')); if (days == null || days < 0 || days > 366) return err('ltd', tr('heNum')); if (pay == null || pay < 0 || pay > 100) return err('ltp', tr('heNum')); if (sm == null || sm < 0) return err('lts', tr('heNum')); const H = HR[ST.prop], x = { k: DL.k || 'l' + uid().slice(-8), n: n.map(q => q || any), days, pay, sm, cert: DL.cert ? 1 : 0, cal: DL.cal ? 1 : 0, on: DL.on ? 1 : 0, tx: (DL.tx || '').trim() }, lt = DL.k ? H.C.lt.map(q => q.k === DL.k ? x : q) : [...H.C.lt, x]; if (await hrSave([['set/main', { ...H.set, lt }]])) { closeDlg(); redraw(); } };",
+"/** Asking for leave: for oneself, or by a head or manager for someone. */",
+"A.hLvNew = () => { const me = ME.on ? ME.id : '', T = hC().lt.filter(x => x.on); DL = { s: me, k: T[0] && T[0].k, from: addD(today(), 1), to: addD(today(), 1), half: 0, days: '', why: '', cover: '', tel: '', ph: '' }; dlg(t('hLvNew'), `${me ? '' : field(t('name'), `<select id=\"lvS\" data-m=\"D.s\" data-c=\"lvCalc\"><option value=\"\"></option>${byDept(STAFF[ST.prop]).map(([k, l]) => `<optgroup label=\"${esc(dn(k))}\">${opts(l.map(s => [s.id, L(s.n)]), '')}</optgroup>`).join('')}</select>`, 1)}${field(t('hLvKind'), `<select id=\"lvK\" data-m=\"D.k\" data-c=\"lvCalc\">${opts(T.map(x => [x.k, L(x.n)]), DL.k)}</select>`)}<div class=\"g2\">${field(t('hFrom'), `<input type=\"date\" id=\"lvF\" data-m=\"D.from\" data-c=\"lvCalc\" value=\"${DL.from}\">`)}${field(t('hTo'), `<input type=\"date\" id=\"lvT\" data-m=\"D.to\" data-c=\"lvCalc\" value=\"${DL.to}\">`)}</div><label class=\"cb\"><input type=\"checkbox\" id=\"lvH\" data-m=\"D.half\" data-c=\"lvCalc\"><span>${t('hHalfDay')}</span></label><div id=\"lvI\"></div>${field(t('hWhy'), `<textarea id=\"lvW\" rows=\"2\" data-m=\"D.why\"></textarea>`)}<div class=\"g2\">${field(t('hCover'), '<input id=\"lvC\" data-m=\"D.cover\">')}${field(t('hTelLv'), '<input id=\"lvP\" inputmode=\"tel\" data-m=\"D.tel\">')}</div><div class=\"phr\">${photoIn('lvPh', t('hAttach'))}</div><div id=\"lvPv\"></div>`, btn('hLvSend', 'wait', t('hSendReq'), hR().mgr ? 'btn' : 'btn pri') + (hR().mgr ? btn('hLvSend', 'ok', t('hSaveOk'), 'btn pri') : '')); A.lvCalc(); };",
+"A.lvCalc = (_v, e) => { if (e && e.type !== 'checkbox' && e.dataset.m) DL[e.dataset.m.slice(2)] = e.value; if (e && e.id === 'lvH') DL.half = e.checked ? 1 : 0; if (DL.to < DL.from || DL.half) { DL.to = DL.from; if ($('lvT')) $('lvT').value = DL.to; } const C = hC(), I = $('lvI'), x = { s: DL.s, k: DL.k, from: DL.from, to: DL.to, half: DL.half }; if (!I) return; if (!HRC.isDay(DL.from) || !HRC.isDay(DL.to)) { I.innerHTML = ''; return; } const T = HRC.leaveType(C, DL.k), n = DL.auto = HRC.leaveDays(C, x, DL.s ? (ME.on ? HR[ST.prop].sched : db().sched) : {}), b = DL.s ? HRC.balance(C, hget('emp/' + DL.s), DL.s, hlist('leave'), DL.k, DL.from) : null; I.innerHTML = `<p class=\"tip ${b && (b.early || b.left != null && n > b.left) ? 'bad' : ''}\">${ic('calendar-week')}<span>${t('hLvCount', n)}${b ? ' · ' + (b.early ? t('hwEarly', T.sm) : b.max == null ? t('hNoLimit') : t('hLeftOf', b.left, b.max)) : ''}${T.cert ? '<br>' + t('hlCert') : ''}${T.pay < 100 ? '<br>' + t('hPaidN', T.pay) : ''}${T.tx ? '<br>' + esc(T.tx) : ''}</span></p>`; };",
+"PHOTO.lvPh = u => { DL.ph = u; $('lvPv').innerHTML = `<div class=\"thumbs\"><span><img src=\"${u}\" alt=\"${t('photo')}\"></span></div>`; };",
+"A.hLvSend = async st => { if (!DL.s) return err('lvS', tr('heWho')); if (!HRC.isDay(DL.from)) return err('lvF', tr('heDate')); if (!HRC.isDay(DL.to)) return err('lvT', tr('heDate')); if (!DL.auto) return err('lvF', tr('heNoDays')); const clash = hlist('leave').some(l => l.s === DL.s && (l.st === 'ok' || l.st === 'wait') && l.from <= DL.to && l.to >= DL.from); if (clash) return err('lvF', tr('heTwice')); const v = { s: DL.s, k: DL.k, from: DL.from, to: DL.to, half: DL.half ? 1 : 0, days: DL.auto, why: DL.why.trim(), cover: DL.cover.trim(), tel: DL.tel.trim(), ph: DL.ph, st }; if (st === 'ok') v.was = schedLeave(v, 1); if (!await hrSave([['leave/' + uid(), v]], st === 'ok' ? 'hOkDone' : 'hSent')) return; if (st === 'ok') { const D = db(); Object.keys(v.was).forEach(d => { (D.sched[d] = D.sched[d] || {})[v.s] = 'L'; }); commit(); } closeDlg(); redraw(); };",
+"",
+"/* ================= overtime ================= */",
+"HVIEW.ot = () => {",
+"  const C = hC(), P = hPeople(), M = hSheets(P), Q = HRC.period(C, hYm()), l = hlist('ot').filter(x => WHO[x.s] && x.d >= Q.a && x.d <= Q.b && x.st !== 'off').sort((a, b) => (b.d + b.a).localeCompare(a.d + a.a)), rows2 = M.map(m => ({ m, f: m.days.reduce((n, r) => n + (r.more && r.st !== 'in' ? r.more[1] - r.more[0] : 0), 0), a: m.days.reduce((n, r) => n + r.ot.asked, 0) })).filter(x => x.m.ot || x.f || x.a || x.m.wait).sort((a, b) => b.m.ot - a.m.ot), cap = C.otMonth * 60;",
+"  return `<div class=\"ch\">${mNav()}<div class=\"acts\">${btn('hOtCsv', '', ic('download') + 'CSV', 'btn outb')}${btn('hOtNew', '', ic('plus') + t('hOtNew'), 'btn pri')}</div></div><p class=\"mut\">${t('hOtS', C.otDay, C.otMonth)}</p>",
+"  <section class=\"card\"><h2>${t('hOtWho')}</h2>${rows2.map(x => `<button type=\"button\" class=\"br otb\" data-a=\"hPer\" data-x=\"${x.m.s.id}\"><span>${h(x.m.s.n)}${x.f ? `<small class=\"mor\">${t('hExtra', hrs(x.f))}</small>` : ''}${x.a > x.m.ot ? `<small>${t('hAskedN', hrs(x.a))}</small>` : ''}</span><span class=\"bar ${x.m.ot > cap ? 'over' : ''}\"><i style=\"width:${Math.min(100, x.m.ot / cap * 100)}%\"></i></span><b class=\"num ${x.m.ot > cap ? 'bad' : ''}\">${hrs(x.m.ot)}</b></button>`).join('') || empty(t('hNoOt'))}</section>",
+"  <section class=\"card\"><h2>${t('hOtList')}</h2>${l.slice(0, HV.all ? 400 : 12).map(x => reqRow({ ...x, g: 'ot' })).join('') || empty(t('hNoReq'))}${l.length > 12 ? btn('hAll', '', HV.all ? t('less') : t('showAll', l.length), 'lnk') : ''}</section>`;",
+"};",
+"A.hOtCsv = () => { const M = hSheets(hPeople()); saveFile(`overtime-${ST.prop}-${hYm()}.csv`, csv([[tr('name'), tr('dept'), tr('hDate'), tr('hIn'), tr('hOut'), tr('hOtAsk'), tr('hOtPaid'), tr('hWhy'), tr('hState')], ...M.flatMap(m => m.days.flatMap(r => r.ots.map((o, i) => [L(m.s.n), dn(m.s.d), r.d, o.a, o.b, hrs((HRC.min(o.b) - HRC.min(o.a) + 1440) % 1440), i ? '' : hrs(r.ot.min), o.why || '', tr('hq_' + o.st)])))])); };",
+"A.hOtNew = () => { const me = ME.on ? ME.id : ''; DL = { d: today(), a: '15:00', b: '17:00', why: '', p: me ? { [me]: 1 } : {} }; dlg(t('hOtNew'), `${field(t('hDate'), `<input type=\"date\" id=\"otD\" data-m=\"D.d\" value=\"${DL.d}\">`)}<div class=\"g2\">${field(t('hStart'), `<input type=\"time\" id=\"otA\" data-m=\"D.a\" value=\"${DL.a}\">`)}${field(t('hEnd'), `<input type=\"time\" id=\"otB\" data-m=\"D.b\" value=\"${DL.b}\">`)}</div>${field(t('hWhy'), '<input id=\"otW\" data-m=\"D.why\">', 1)}${me ? '' : `<div class=\"fl\"><span>${t('hOtPeople')} <em>*</em></span><div id=\"otP\" class=\"pks\">${byDept(STAFF[ST.prop]).map(([k, l]) => `<p>${esc(dn(k))}</p>${l.map(s => `<label class=\"cb\"><input type=\"checkbox\" data-m=\"D.p.${s.id}\"><span>${h(s.n)}</span></label>`).join('')}`).join('')}</div></div>`}`, btn('hOtSend', 'wait', t('hSendReq'), hR().mgr ? 'btn' : 'btn pri') + (hR().mgr ? btn('hOtSend', 'ok', t('hSaveOk'), 'btn pri') : '')); };",
+"A.hOtSend = async st => { const who = Object.keys(DL.p).filter(k => DL.p[k]), n = (HRC.min(DL.b) - HRC.min(DL.a) + 1440) % 1440; if (!HRC.isDay(DL.d)) return err('otD', tr('heDate')); if (HRC.min(DL.a) == null || HRC.min(DL.b) == null || !n) return err('otB', tr('heSame')); if (n > 960) return err('otB', tr('heLongOt')); if (!DL.why.trim()) return err('otW', tr('eTx')); if (!who.length) return toast(tr('heWho'), 'bad'); if (await hrSave(who.map(s => ['ot/' + uid(), { s, d: DL.d, a: DL.a, b: DL.b, why: DL.why.trim(), st }]), st === 'ok' ? 'hOkDone' : 'hSent')) { closeDlg(); redraw(); } };",
+"",
+"/* ================= employee files ================= */",
+"const PAPERS = ['cv', 'idc', 'edu', 'health', 'photo', 'contract', 'rules'];",
+"const empGaps = (s, e) => { const g = []; if (!e.start) g.push(tr('hgStart')); if (hR().pay && !(+(e.pay || {}).base > 0)) g.push(tr('hgPay')); if (!(hR().pay ? e.code : e.pin)) g.push(tr('hgCode')); const n = PAPERS.filter(k => !((e.docs || {})[k] || {}).v).length; if (n) g.push(tr('hgDocs', n)); return g; };",
+"HVIEW.emp = () => {",
+"  const q = HV.q.trim().toLowerCase(), all = STAFFX[ST.prop] || [], l = all.filter(s => (!HV.dep || s.d === HV.dep) && (HV.old ? s.on === false : s.on !== false) && (!q || (s.n.join(' ') + ' ' + ((hget('emp/' + s.id) || {}).tel || '')).toLowerCase().includes(q)));",
+"  return `<div class=\"ebar\"><label class=\"srch\">${ic('search')}<input id=\"hq\" type=\"search\" data-live=\"hQ\" value=\"${esc(HV.q)}\" placeholder=\"${t('hFind')}\" aria-label=\"${t('hFind')}\"></label><select data-c=\"hDep\" aria-label=\"${t('dept')}\">${depOpts(HV.dep)}</select>${seg('hOld', HV.old ? '1' : '0', [['0', t('hHere')], ['1', t('hLeft')]])}${btn('hEmp', '', ic('plus') + t('hEmpNew'), 'btn pri')}</div>",
+"  <div class=\"emps\">${l.map(s => { const e = hget('emp/' + s.id) || {}, g = empGaps(s, e); return btn('hEmp', s.id, `<span class=\"av\">${e.ph ? `<img ${pic(e.ph)} alt=\"\">` : esc([...L(s.n)].find(c => /\\p{L}/u.test(c) && !/[เแโใไເແໂໃໄ]/.test(c)) || '·')}</span><span><b>${h(s.n)}</b><small>${esc(e.pos || L(s.head ? HEAD : POS[s.d]))} · ${esc(dn(s.d))}</small>${e.start ? `<small>${t('hSince', fd(e.start))}</small>` : ''}${g.length ? `<small class=\"mor\">${esc(g.join(' · '))}</small>` : ''}</span>`, 'emp'); }).join('') || empty(t('noData'))}</div>`;",
+"};",
+"A.hQ = v => { HV.q = v; const y = scrollY; draw(); scrollTo(0, y); const e = $('hq'); e.focus(); e.setSelectionRange(v.length, v.length); };",
+"A.hDep = v => { HV.dep = v; redraw(); }; A.hOld = v => { HV.old = +v; redraw(); };",
+"A.hEmp = id => {",
+"  const s = id ? WHO[id] : { id: '', n: ['', '', ''], d: DKEYS[ST.prop][0], place: ST.prop, head: false, on: true }, e = id ? hget('emp/' + id) || {} : {}, R = hR(), C = hC(), c = JSON.parse(JSON.stringify(e)); DL = { id, s: { n: { ...s.n }, d: s.d, place: s.place || ST.prop, head: s.head ? 1 : 0, on: s.on === false ? 0 : 1 }, e: { sos: {}, docs: {}, lv: {}, ...c, pay: { type: 'month', base: '', ss: 1, tax: 1, ...(c.pay || {}), al: [0, 1, 2].map(i => ((c.pay || {}).al || [])[i] || { n: '', v: '' }) } } };",
+"  const E = DL.e, I = (k, l, o = '') => field(l, `<input id=\"e_${k.replace(/\\./g, '_')}\" data-m=\"D.e.${k}\" value=\"${esc(k.split('.').reduce((a, b) => (a || {})[b], E) ?? '')}\" ${o}>`), cb = (m, v, tx) => `<label class=\"cb\"><input type=\"checkbox\" data-m=\"D.${m}\" ${v ? 'checked' : ''}><span>${tx}</span></label>`;",
+"  dlg(id ? h(s.n) : t('hEmpNew'), `<div class=\"g3\">${['ไทย', 'ລາວ', 'English'].map((l, i) => field(t('name') + ' ' + l, `<input id=\"en${i}\" data-m=\"D.s.n.${i}\" value=\"${esc(s.n[i])}\">`, !i)).join('')}</div>",
+"  <div class=\"g2\">${field(t('dept'), `<select id=\"ed\" data-m=\"D.s.d\">${opts(DKEYS[ST.prop].map(k => [k, dn(k)]), s.d)}</select>`)}${I('pos', t('hPos'), `placeholder=\"${h(s.head ? HEAD : POS[s.d])}\"`)}</div>${s.place === 'all' ? field(t('hHome'), `<select data-m=\"D.e.home\">${opts(PK.map(k => [k, PROPS[k].name]), E.home || PK[0])}</select>`) : ''}${cb('s.head', s.head, h(HEAD))}${id ? cb('s.on', s.on !== false, t('hStillHere')) : ''}",
+"  <div class=\"g3\">${I('start', t('hStartDay'), 'type=\"date\"')}${I('prob', t('hProb'), 'type=\"date\"')}${I('end', t('hEndDay'), 'type=\"date\"')}</div>",
+"  <details ${id ? '' : 'open'}><summary>${t('hPersonal')}</summary><div class=\"g2\">${I('tel', t('hTel'), 'inputmode=\"tel\"')}${I('mail', t('hMail'), 'inputmode=\"email\"')}${I('dob', t('hDob'), 'type=\"date\"')}${I('nat', t('hNat'))}${I('idn', t('hIdn'))}${I('adr', t('hAdr'))}</div><p class=\"sg\">${t('hSos')}</p><div class=\"g3\">${I('sos.n', t('name'))}${I('sos.r', t('hRel'))}${I('sos.t', t('hTel'), 'inputmode=\"tel\"')}</div>${field(t('hEdu'), `<textarea id=\"e_edu\" rows=\"2\" data-m=\"D.e.edu\">${esc(E.edu || '')}</textarea>`)}<div class=\"phr\">${photoIn('ePh', t('hPhoto'))}</div><div id=\"ePv\">${thumbs(E.ph ? [E.ph] : [])}</div></details>",
+"  <details><summary>${t('hPapers')} <small>${PAPERS.filter(k => (E.docs[k] || {}).v).length}/${PAPERS.length}</small></summary>${PAPERS.map(k => cb('e.docs.' + k + '.v', (E.docs[k] || {}).v, t('hp_' + k))).join('')}<p class=\"mut\">${t('hPapersS')}</p></details>",
+"  ${R.pay ? `<details open><summary>${t('ht_pay')}</summary><div class=\"g2\">${field(t('hPayType'), `<select id=\"e_pt\" data-m=\"D.e.pay.type\">${opts([['month', tr('hpt_month')], ['day', tr('hpt_day')], ['hour', tr('hpt_hour')]], E.pay.type)}</select>`)}${I('pay.base', t('hBase'), 'inputmode=\"decimal\"')}</div><p class=\"sg\">${t('hAllow')}</p>${[0, 1, 2].map(i => `<div class=\"g2 pr\">${field(t('hItem'), `<input data-m=\"D.e.pay.al.${i}.n\" value=\"${esc(E.pay.al[i].n)}\" placeholder=\"${t('hAllowPh')}\">`)}${field(t('hAmt'), `<input id=\"e_al${i}\" inputmode=\"decimal\" data-m=\"D.e.pay.al.${i}.v\" value=\"${esc(E.pay.al[i].v)}\">`)}</div>`).join('')}<div class=\"g2\">${cb('e.pay.ss', E.pay.ss, t('hTakeSs'))}${cb('e.pay.tax', E.pay.tax, t('hTakeTax'))}</div>${I('pay.bank', t('hBank'))}</details>` : ''}",
+"  <details><summary>${t('hLvOwn')}</summary><p class=\"mut\">${t('hLvOwnS')}</p><div class=\"g3\">${C.lt.filter(x => x.on && x.days).map(x => I('lv.' + x.k, h(x.n), `inputmode=\"decimal\" placeholder=\"${x.days}\"`)).join('')}</div></details>",
+"  ${id ? `<details ${R.pay && !e.code ? 'open' : ''}><summary>${t('hCodeT')}</summary><p class=\"mut\">${t('hCodeS')}</p><div id=\"eCode\">${codeBox(id)}</div></details>` : ''}`, (id ? btn('hEmpPrint', id, ic('printer') + t('print'), 'btn outb') : '') + btn('hEmpSave', '', t('save'), 'btn pri'), 'wide');",
+"};",
+"const codeBox = id => { const e = hget('emp/' + id) || {}; return hR().pay ? `${e.code ? `<p class=\"codeb num\">${e.code.slice(0, 4)} <b>${e.code.slice(4)}</b></p>` : `<p>${t('hCodeNone')}</p>`}${btn('hCode', id, ic('key') + t(e.code ? 'hCodeAgain' : 'hCodeMake'), 'btn')}` : `<p>${t(e.pin ? 'hCodeHas' : 'hCodeNone')}</p><p class=\"mut\">${t('hCodeWho')}</p>`; };",
+"A.hCode = async id => { await hrDo(async () => { hrTake(ST.prop, await hrCall('code', { p: ST.prop, s: id })); $('eCode').innerHTML = codeBox(id); DL.e.code = hget('emp/' + id).code; toast(tr('hCodeDone'), 'ok'); }); };",
+"PHOTO.ePh = u => { DL.e.ph = u; $('ePv').innerHTML = thumbs([u]); };",
+"A.hEmpSave = async () => {",
+"  const S = DL.s, E = DL.e, n = [0, 1, 2].map(i => String(S.n[i] || '').trim()), any = n.find(Boolean), id = DL.id, was = id ? WHO[id] : null; if (!any) return err('en0', tr('eTx'));",
+"  for (const k of ['start', 'prob', 'end', 'dob']) if (E[k] && !HRC.isDay(E[k])) return err('e_' + k, tr('heDate')); if (E.end && E.start && E.end < E.start) return err('e_end', tr('heOrder'));",
+"  const e = { ...(id ? hget('emp/' + id) : {}) }; ['pos', 'start', 'prob', 'end', 'tel', 'mail', 'dob', 'nat', 'idn', 'adr', 'edu', 'ph', 'home'].forEach(k => { const v = String(E[k] || '').trim(); if (v) e[k] = v; else delete e[k]; }); e.sos = Object.fromEntries(['n', 'r', 't'].map(k => [k, String(E.sos[k] || '').trim()]).filter(x => x[1])); e.docs = Object.fromEntries(PAPERS.filter(k => (E.docs[k] || {}).v).map(k => [k, { v: 1, d: ((e.docs || {})[k] || {}).d || today() }])); e.lv = {};",
+"  for (const [k, v] of Object.entries(E.lv)) { if (String(v ?? '').trim() === '') continue; const x = num(v); if (x == null || x < 0) return err('e_lv_' + k, tr('heNum')); e.lv[k] = x; }",
+"  if (hR().pay) { const P = E.pay, cash = v => String(v ?? '').trim() === '' ? 0 : num(String(v).replace(/[,\\s](?=\\d{3}\\b)/g, '')), base = cash(P.base); if (base == null || base < 0) return err('e_pay_base', tr('heNum')); const al = []; for (let i = 0; i < 3; i++) { const v = cash(P.al[i].v); if (v == null) return err('e_al' + i, tr('heNum')); if (v) al.push({ n: P.al[i].n.trim() || tr('hAllow'), v }); } e.pay = { type: P.type, base, al, ss: P.ss ? 1 : 0, tax: P.tax ? 1 : 0, bank: (P.bank || '').trim() }; if (!id && !base && !al.length) delete e.pay; }",
+"  const row = { id: id || undefined, n: n.map(x => x || any), d: S.d, place: S.place, head: !!S.head, on: !!S.on }, changed = !was || was.n.some((x, i) => x !== row.n[i]) || was.d !== row.d || !!was.head !== row.head || (was.on !== false) !== row.on; let key = id;",
+"  if (changed && !await hrDo(async () => { const r = await hrCall('staff', { p: ST.prop, row }); key = r.id; if (r.cfg) Sync.config(r.cfg); if (r.rev) HR[ST.prop].rev = r.rev; })) return; DL.id = key;",
+"  if (await hrSave([['emp/' + key, e]])) { closeDlg(); redraw(); }",
+"};",
+"A.hEmpPrint = id => { const s = WHO[id], e = hget('emp/' + id) || {}, r = (a, b) => `<tr><th style=\"width:32%\">${a}</th><td>${esc(b || '')}</td></tr>`; printOut(t('hFileT'), `<table>${r(t('name'), s.n.filter((x, i) => s.n.indexOf(x) === i).join(' / '))}${r(t('hPos'), e.pos || L(s.head ? HEAD : POS[s.d]))}${r(t('dept'), dn(s.d))}${r(t('hStartDay'), fd(e.start))}${r(t('hProb'), fd(e.prob))}${r(t('hDob'), fd(e.dob))}${r(t('hNat'), e.nat)}${r(t('hIdn'), e.idn)}${r(t('hTel'), e.tel)}${r(t('hMail'), e.mail)}${r(t('hAdr'), e.adr)}${r(t('hSos'), [(e.sos || {}).n, (e.sos || {}).r, (e.sos || {}).t].filter(Boolean).join(' · '))}${r(t('hEdu'), e.edu)}</table><table><tr><th>${t('hPapers')}</th><th>${t('hGot')}</th><th>${t('hDate')}</th></tr>${PAPERS.map(k => { const d = (e.docs || {})[k]; return `<tr><td>${t('hp_' + k)}</td><td>${d ? '✓' : ''}</td><td>${d ? fd(d.d) : ''}</td></tr>`; }).join('')}</table><div class=\"sg\"><div>${t('hSignStaff')}</div><div>${t('hSignHr')}</div></div>`); };",
+"",
+"/* ================= pay ================= */",
+"const payPeople = ym => hPeople(ym).filter(s => s.place !== 'all' || ((hget('emp/' + s.id) || {}).home || PK[0]) === ST.prop);",
+"const hClosed = ym => (hget('pay/' + ym + '_' + ST.prop) || {}).st === 'ok';",
+"/** The figures of a month: as closed, or worked out now. */",
+"const hWages = ym => { const C = hC(), shut = hClosed(ym), P = payPeople(ym), M = hSheets(P, ym); return P.map((s, i) => { const k = hget('slip/' + ym + '_' + s.id) || {}; return { s, m: M[i], adj: k.adj || [], shut: shut && !!k.c, c: shut && k.c ? k.c : HRC.wage(C, hget('emp/' + s.id), M[i], k.adj) }; }); };",
+"const kip = n => money(n) + ' ' + tr('kip');",
+"HVIEW.pay = () => {",
+"  const ym = hYm(), W = hWages(ym), shut = hClosed(ym), P = HRC.period(hC(), ym), sum = f => W.reduce((n, x) => n + f(x.c), 0), fix = W.reduce((n, x) => n + (x.shut ? 0 : x.m.fix), 0), wait = W.reduce((n, x) => n + (x.shut ? 0 : x.m.wait), 0) + hlist('leave').filter(l => l.st === 'wait' && l.from <= P.b && l.to >= P.a).length, more = W.reduce((n, x) => n + (x.shut ? 0 : x.m.days.filter(r => r.more && r.st !== 'in').length), 0), nopay = W.filter(x => !x.c.base), rec = hget('pay/' + ym + '_' + ST.prop), open = today() < P.b;",
+"  return `<div class=\"ch\">${mNav()}<div class=\"acts\">${btn('hPayCsv', '', ic('download') + 'CSV', 'btn outb')}${btn('hPayPrint', '', ic('printer') + t('hSlipAll'), 'btn outb')}${shut ? btn('hReopen', '', t('hReopen'), 'btn') : btn('hClose', '', ic('lock') + t('hClose'), 'btn pri', open ? 'disabled' : '')}</div></div>",
+"  ${shut ? `<p class=\"tip\">${ic('lock')}<span>${t('hShutBy', nm(rec.by), fdt(rec.at))}</span></p>` : `<p class=\"tip ${fix || wait || nopay.length ? 'bad' : ''}\">${ic(fix || wait || nopay.length ? 'alert-triangle' : 'circle-check')}<span>${[open ? t('hSoFar', fd(P.b)) : '', fix ? t('hToFix', fix) : '', wait ? t('hToWait', wait) : '', more ? t('hToMore', more) : '', nopay.length ? t('hToPay', nopay.slice(0, 4).map(x => L(x.s.n)).join(', ') + (nopay.length > 4 ? ' +' + (nopay.length - 4) : '')) : ''].filter(Boolean).join('<br>') || t('hReady')}</span>${fix || more ? btn('hrTab', 'now', t('hCheckIt'), 'btn') : ''}</p>`}",
+"  <div class=\"kpis kpay\"><div><small>${t('hNetAll')}</small><b class=\"num\">${money(sum(c => c.net))}</b><span>${t('kip')}</span></div><div><small>${t('ht_ot')}</small><b class=\"num\">${money(sum(c => c.otV + c.night))}</b><span>${t('kip')}</span></div><div><small>${t('hSsAll')}</small><b class=\"num\">${money(sum(c => c.ss + c.er))}</b><span>${t('kip')}</span></div><div><small>${t('hTaxL')}</small><b class=\"num\">${money(sum(c => c.tax))}</b><span>${t('kip')}</span></div></div>",
+"  <section class=\"card np\"><div class=\"scroll\"><table class=\"hrt\"><thead><tr><th class=\"name\">${t('name')}</th><th class=\"n\">${t('hBaseL')}</th><th class=\"n\">${t('hCutL')}</th><th class=\"n\">${t('ht_ot')}</th><th class=\"n\">${t('hPlusL')}</th><th class=\"n\">${t('hSsL')}</th><th class=\"n\">${t('hTaxL')}</th><th class=\"n\">${t('hNet')}</th></tr></thead>${byDept(W.map(x => x.s)).map(([k, l]) => `<tbody><tr class=\"dh2\"><th class=\"name\" colspan=\"8\">${esc(dn(k))}</th></tr>${l.map(s => { const x = W.find(q => q.s.id === s.id), c = x.c, cut = c.cutAbs + c.cutLeave + c.cutLate - c.minus.reduce((n, q) => n + q.v, 0), add = c.alV + c.plus.reduce((n, q) => n + q.v, 0); return `<tr><th class=\"name\" scope=\"row\">${btn('hSlip', s.id, h(s.n), 'lnk')}<small class=\"net1\">${t('hNet')} ${money(c.net)}</small>${!x.shut && x.m.fix ? `<small class=\"mor\">${t('hToFix', x.m.fix)}</small>` : ''}</th><td class=\"n\">${money(c.main)}</td><td class=\"n\">${cut ? '−' + money(cut) : '–'}</td><td class=\"n\">${c.otV + c.night ? money(c.otV + c.night) : '–'}</td><td class=\"n\">${add ? money(add) : '–'}</td><td class=\"n\">${c.ss ? '−' + money(c.ss) : '–'}</td><td class=\"n\">${c.tax ? '−' + money(c.tax) : '–'}</td><td class=\"n\"><b>${money(c.net)}</b></td></tr>`; }).join('')}</tbody>`).join('')}<tfoot><tr><th class=\"name\">${t('hTotal')}</th><td class=\"n\">${money(sum(c => c.main))}</td><td></td><td class=\"n\">${money(sum(c => c.otV + c.night))}</td><td></td><td class=\"n\">${money(sum(c => c.ss))}</td><td class=\"n\">${money(sum(c => c.tax))}</td><td class=\"n\"><b>${money(sum(c => c.net))}</b></td></tr></tfoot></table></div></section><p class=\"mut\">${t('hPayS')}</p>`;",
+"};",
+"/** Every line of a payslip: what it is, how it was worked out, and the amount. */",
+"const slipLines = c => { const H = m => tr('hHours', hrs(m)); return [[tr('hpt_' + c.type) + (c.type === 'month' ? c.share < 1 ? ' (' + Math.round(c.share * 100) + '%)' : '' : ' ' + money(c.base) + ' × ' + (c.type === 'day' ? tr('hDaysN', c.n.work + c.n.paid) : H(c.reg))), c.main], ...c.al.map(x => [x.n, x.v]), ...c.ot.map(x => [tr('hr_' + x.k) + ' ' + x.pc + '% · ' + H(x.min), x.v]), ...(c.night ? [[tr('hNight') + ' · ' + H(c.nightMin), c.night]] : []), ...c.plus.map(x => [x.n, x.v]), ...(c.cutAbs ? [[tr('hcAbs') + ' ' + tr('hDaysN', c.n.abs), -c.cutAbs]] : []), ...(c.cutLeave ? [[tr('hCutLv') + ' ' + tr('hDaysN', Math.round(c.n.cutLeave * 100) / 100), -c.cutLeave]] : []), ...(c.cutLate ? [[tr('hCutLate') + ' ' + tr('hMin', c.n.lateMin + c.n.earlyMin), -c.cutLate]] : [])]; };",
+"const slipAfter = c => [...(c.ss ? [[tr('hSsL'), -c.ss]] : []), ...(c.tax ? [[tr('hTaxL'), -c.tax]] : []), ...c.minus.map(x => [x.n, x.v])];",
+"const slipBox = c => { const r = ([a, v], k) => `<div class=\"rw ${k || ''}\"><span>${esc(a)}</span><b class=\"num\">${v < 0 ? '−' : ''}${money(Math.abs(v))}</b></div>`; return `<div class=\"slip\">${slipLines(c).map(x => r(x)).join('')}${r([tr('hGross'), c.gross], 'sum')}${slipAfter(c).map(x => r(x)).join('')}${r([tr('hNet') + ' (' + tr('kip') + ')', c.net], 'sum net')}</div><p class=\"mut\">${t('hSlipN', c.n.work, hrs(c.reg), c.n.late, c.n.abs)}</p>`; };",
+"A.hSlip = id => { const ym = hYm(), x = hWages(ym).find(q => q.s.id === id); if (!x) return; DL = { id, ym, adj: [...x.adj.map(a => ({ n: a.n, v: Math.abs(a.v), m: a.v < 0 ? 1 : 0 })), ...(x.shut ? [] : [{ n: '', v: '', m: 0 }])] }; dlg(`${h(x.s.n)} · ${esc(monName(ym))}`, `${slipBox(x.c)}<p class=\"mut\">${t('hErL', money(x.c.er))}</p>${x.shut ? '' : `<p class=\"sg\">${t('hAdj')}</p><p class=\"mut\">${t('hAdjS')}</p><div id=\"adjW\">${adjW()}</div>`}`, btn('hSlipPrint', id, ic('printer') + t('print'), 'btn outb') + (x.shut ? '' : btn('hAdjSave', id, t('save'), 'btn pri')), 'wide'); };",
+"const adjW = () => DL.adj.map((a, i) => `<div class=\"adj\">${field(t('hItem'), `<input data-m=\"D.adj.${i}.n\" value=\"${esc(a.n)}\" placeholder=\"${t('hAdjPh')}\">`)}${field(t('hKind'), `<select data-m=\"D.adj.${i}.m\">${opts([['0', tr('hAddIt')], ['1', tr('hTakeIt')]], String(a.m))}</select>`)}${field(t('hAmt'), `<input id=\"adj${i}\" inputmode=\"decimal\" data-m=\"D.adj.${i}.v\" value=\"${esc(a.v)}\">`)}</div>`).join('') + btn('adjAdd', '', ic('plus') + t('hAddRow'), 'lnk');",
+"A.adjAdd = () => { DL.adj.push({ n: '', v: '', m: 0 }); $('adjW').innerHTML = adjW(); };",
+"A.hAdjSave = async id => { const out = []; for (let i = 0; i < DL.adj.length; i++) { const a = DL.adj[i], s = String(a.v ?? '').trim(); if (!s) continue; const v = num(s.replace(/[,\\s](?=\\d{3}\\b)/g, '')); if (v == null || v < 0) return err('adj' + i, tr('heNum')); if (v) out.push({ n: a.n.trim() || tr(+a.m ? 'hTakeIt' : 'hAddIt'), v: +a.m ? -v : v }); } const k = 'slip/' + DL.ym + '_' + id; if (await hrSave([[k, { ...(hget(k) || {}), adj: out }]])) { closeDlg(); redraw(); } };",
+"const slipPrint = (x, ym) => { const c = x.c, e = hget('emp/' + x.s.id) || {}, r = ([a, v]) => `<tr><td>${esc(a)}</td><td class=\"n\">${v < 0 ? '−' : ''}${money(Math.abs(v))}</td></tr>`; return `<h2 style=\"margin:0 0 4px\">${h(x.s.n)}</h2><p style=\"margin:0\">${esc(e.pos || L(x.s.head ? HEAD : POS[x.s.d]))} · ${esc(dn(x.s.d))} · ${esc(monName(ym))} (${fds(c.a)} – ${fds(c.b)})</p><table>${slipLines(c).map(r).join('')}<tr><th>${t('hGross')}</th><th class=\"n\">${money(c.gross)}</th></tr>${slipAfter(c).map(r).join('')}<tr><th>${t('hNet')} (${t('kip')})</th><th class=\"n\">${money(c.net)}</th></tr></table><p>${t('hSlipN', c.n.work, hrs(c.reg), c.n.late, c.n.abs)}</p><div class=\"sg\"><div>${t('hSignStaff')}</div><div>${t('hSignPay')}</div></div>`; };",
+"A.hSlipPrint = id => { const ym = DL.ym || hYm(), x = ME.on ? { s: WHO[id], c: (hget('slip/' + ym + '_' + id) || {}).c } : hWages(ym).find(q => q.s.id === id); printOut(t('hSlipT'), slipPrint(x, ym)); };",
+"A.hPayPrint = () => { const ym = hYm(); printOut(t('hSlipT'), hWages(ym).filter(x => x.c.base).map((x, i) => `<div style=\"${i ? 'break-before:page;padding-top:8px' : ''}\">${slipPrint(x, ym)}</div>`).join('')); };",
+"A.hPayCsv = () => { const ym = hYm(); saveFile(`payroll-${ST.prop}-${ym}.csv`, csv([[tr('name'), tr('dept'), tr('hBank'), tr('hcWork'), tr('hcHours'), tr('hcAbs'), tr('hBaseL'), tr('hcAbs'), tr('hCutLv'), tr('hCutLate'), ...Object.keys(hC().rate).map(k => tr('hr_' + k)), tr('hNight'), tr('hAllow'), tr('hAddIt'), tr('hGross'), tr('hSsL'), tr('hTaxL'), tr('hTakeIt'), tr('hNet'), tr('hErT')], ...hWages(ym).map(({ s, c }) => [L(s.n), dn(s.d), ((hget('emp/' + s.id) || {}).pay || {}).bank || '', c.n.work, hrs(c.reg), c.n.abs, c.main, -c.cutAbs, -c.cutLeave, -c.cutLate, ...Object.keys(hC().rate).map(k => (c.ot.find(o => o.k === k) || { v: 0 }).v), c.night, c.alV, c.plus.reduce((n, q) => n + q.v, 0), c.gross, -c.ss, -c.tax, c.minus.reduce((n, q) => n + q.v, 0), c.net, c.er])])); };",
+"A.hClose = () => { const W = hWages(hYm()), fix = W.reduce((n, x) => n + x.m.fix + x.m.wait, 0), no2 = W.filter(x => !x.c.base).length; dlg(t('hClose'), `<p>${t('hCloseQ', monName(hYm()), W.length - no2, kip(W.reduce((n, x) => n + x.c.net, 0)))}</p>${fix ? `<p class=\"tip bad\">${ic('alert-triangle')}<span>${t('hCloseBad', fix)}</span></p>` : ''}${no2 ? `<p class=\"tip bad\">${ic('alert-triangle')}<span>${t('hCloseNo', no2)}</span></p>` : ''}<p class=\"mut\">${t('hCloseS')}</p>`, btn('close', '', t('cancel')) + btn('hCloseYes', '', t('hClose'), 'btn pri')); };",
+"A.hCloseYes = async () => { const ym = hYm(), W = hWages(ym).filter(x => x.c.base); if (await hrSave([...W.map(x => ['slip/' + ym + '_' + x.s.id, { adj: x.adj, c: x.c }]), ['pay/' + ym + '_' + ST.prop, { st: 'ok' }]], 'hClosed')) { closeDlg(); redraw(); } };",
+"A.hReopen = () => dlg(t('hReopen'), `<p>${t('hReopenS')}</p>`, btn('close', '', t('cancel')) + btn('hReopenYes', '', t('hReopen'), 'btn dan'));",
+"A.hReopenYes = async () => { const ym = hYm(), W = hWages(ym).filter(x => x.shut); if (await hrSave([['pay/' + ym + '_' + ST.prop, { ...hget('pay/' + ym + '_' + ST.prop), st: 'open' }], ...W.map(x => ['slip/' + ym + '_' + x.s.id, { adj: x.adj }])])) { closeDlg(); redraw(); } };",
+"",
+"/* ================= rules ================= */",
+"HVIEW.set = () => {",
+"  const p = ST.prop, C = hC(); if (!HV.sf || HV.sfp !== p) { HV.sfp = p; HV.sf = JSON.parse(JSON.stringify({ sh: C.sh[p], grace: C.grace, own: C.own, geo: C.geo[p] || { la: '', lo: '', r: 150 }, pho: C.pho, otStep: C.otStep, otDay: C.otDay, otMonth: C.otMonth, otClock: C.otClock, holShift: C.holShift, rate: C.rate, night: C.night, cut: C.cut, days: C.days, hours: C.hours, week: C.week, lateCut: C.lateCut, ss: C.ss, taxSS: C.taxSS, tax: C.tax, mgrPay: C.mgrPay, hol: C.hol, from: C.from })); }",
+"  const S = HV.sf, N = (k, l, u) => field(l + (u ? ` <small>(${u})</small>` : ''), `<input id=\"s_${k.replace(/\\./g, '_')}\" inputmode=\"decimal\" data-m=\"S.${k}\" value=\"${esc(k.split('.').reduce((a, b) => a[b], S) ?? '')}\">`), cb = (k, tx) => `<label class=\"cb\"><input type=\"checkbox\" data-m=\"S.${k}\" ${S[k] ? 'checked' : ''}><span>${tx}</span></label>`, deps = Object.keys(S.sh), time = (d, c, i) => `<input type=\"time\" aria-label=\"${esc(d === 'all' ? tr('allDept') : dn(d))} ${t('sh_' + c)} ${t(i ? 'hEnd' : 'hStart')}\" data-m=\"S.sh.${d}.${c}.${i}\" value=\"${esc(S.sh[d][c][i])}\">`;",
+"  return `<section class=\"card\"><h2>${t('hsShift')}</h2><p class=\"mut\">${t('hsShiftS', PROPS[p].name)}</p>${deps.map(d => `<div class=\"shs\"><p><b>${esc(d === 'all' ? tr('allDept') : dn(d))}</b>${d === 'all' ? '' : btn('hShDel', d, ic('trash'), 'ib', `aria-label=\"${t('remove')}\"`)}</p>${['M', 'A', 'N'].map(c => `<div class=\"shr\"><i class=\"sh s${c}\">${t('shs_' + c)}</i>${time(d, c, 0)}<span>–</span>${time(d, c, 1)}<input class=\"brk\" inputmode=\"numeric\" aria-label=\"${t('hBreak')}\" title=\"${t('hBreak')}\" data-m=\"S.sh.${d}.${c}.2\" value=\"${esc(S.sh[d][c][2] || 0)}\"><small>${t('hBreakS')}</small></div>`).join('')}</div>`).join('')}<div class=\"acts\"><select id=\"shD\" aria-label=\"${t('dept')}\">${opts(DKEYS[p].filter(k => !deps.includes(k)).map(k => [k, dn(k)]))}</select>${btn('hShAdd', '', ic('plus') + t('hShAdd'), 'btn')}</div></section>",
+"  <section class=\"card\"><h2>${t('hsClock')}</h2><div class=\"g3\">${N('grace', t('hGrace'), t('hMinU'))}${field(t('hFromDay'), `<input type=\"date\" id=\"s_from\" data-m=\"S.from\" value=\"${esc(S.from)}\">`)}</div><p class=\"mut\">${t('hFromS')}</p>${cb('pho', t('hPho'))}${field(t('hOwn'), `<select id=\"s_own\" data-c=\"hOwn\">${opts([['no', tr('hOwn_no')], ['gps', tr('hOwn_gps')], ['free', tr('hOwn_free')]], S.own)}</select>`)}${S.own === 'gps' ? `<div class=\"g3\">${N('geo.la', t('hLat'))}${N('geo.lo', t('hLon'))}${N('geo.r', t('hRad'), t('hMetre'))}</div><div class=\"acts\">${btn('hHere', '', ic('map-pin') + t('hHereNow'), 'btn')}</div><p class=\"mut\">${t('hHereS', PROPS[p].name)}</p>` : ''}<div class=\"acts\">${btn('hKv', '', ic('lock') + t('hKv'), 'btn')}</div></section>",
+"  <section class=\"card\"><h2>${t('hsOt')}</h2><p class=\"tip\">${ic('alert-triangle')}<span>${t('hsLaw')}</span></p><div class=\"g3\">${['w1', 'w2', 'h1', 'h2', 'h3'].map(k => N('rate.' + k, t('hr_' + k), '%')).join('')}${N('night', t('hNight'), '%')}</div><div class=\"g3\">${N('otStep', t('hStep'), t('hMinU'))}${N('otDay', t('hOtDay'), t('hHourU'))}${N('otMonth', t('hOtMon'), t('hHourU'))}</div>${cb('otClock', t('hOtClock'))}${cb('holShift', t('hHolShift'))}</section>",
+"  <section class=\"card\"><h2>${t('hsPay')}</h2><div class=\"g3\">${N('days', t('hDivD'), t('hDayU'))}${N('hours', t('hDivH'), t('hHourU'))}${N('week', t('hWeek'), t('hHourU'))}${N('cut', t('hCutDay'))}</div><p class=\"mut\">${t('hCutS')}</p>${cb('lateCut', t('hLateCut'))}<div class=\"g3\">${N('ss.me', t('hSsMe'), '%')}${N('ss.er', t('hSsEr'), '%')}${N('ss.cap', t('hSsCap'), t('kip'))}</div>${cb('taxSS', t('hTaxSS'))}<h3>${t('hTaxT')}</h3><div class=\"taxs\">${S.tax.map((x, i) => `<div><span>${i === S.tax.length - 1 ? t('hOver') : t('hUpTo')}</span>${i === S.tax.length - 1 ? `<b class=\"num\">${money(S.tax[i - 1][0])}</b>` : `<input inputmode=\"decimal\" aria-label=\"${t('hUpTo')}\" data-m=\"S.tax.${i}.0\" value=\"${x[0]}\">`}<input inputmode=\"decimal\" aria-label=\"%\" data-m=\"S.tax.${i}.1\" value=\"${x[1]}\"><span>%</span></div>`).join('')}</div>${cb('mgrPay', t('hMgrPay'))}</section>",
+"  <section class=\"card\"><h2>${t('hsHol')}</h2><p class=\"mut\">${t('hsHolS')}</p>${S.hol.map((x, i) => `<div class=\"rw\"><span>${h(x.n)}</span><b class=\"num\">${x.d.length === 5 ? x.d.slice(3) + '/' + x.d.slice(0, 2) + ' ' + t('hYearly') : fd(x.d)}</b>${btn('hHolDel', i, ic('trash'), 'ib', `aria-label=\"${t('remove')}\"`)}</div>`).join('')}<div class=\"adj\">${field(t('name'), '<input id=\"hoN\">')}${field(t('hDate'), '<input type=\"date\" id=\"hoDt\">')}<label class=\"cb\"><input type=\"checkbox\" id=\"hoY\"><span>${t('hYearly')}</span></label></div>${btn('hHolAdd', '', ic('plus') + t('hHolAdd'), 'btn')}</section>",
+"  <div class=\"savebar\">${btn('hSetUndo', '', t('cancel'), 'btn')}${btn('hSetSave', '', t('hSetSave'), 'btn pri big')}</div>`;",
+"};",
+"A.hShAdd = () => { const d = $('shD').value; if (!d) return; HV.sf.sh[d] = JSON.parse(JSON.stringify(HV.sf.sh.all)); redraw(); }; A.hShDel = d => { delete HV.sf.sh[d]; redraw(); };",
+"A.hOwn = v => { HV.sf.own = v; redraw(); }; A.hSetUndo = () => { HV.sf = null; redraw(); };",
+"A.hHolDel = i => { HV.sf.hol.splice(+i, 1); redraw(); };",
+"A.hHolAdd = () => { const n = $('hoN').value.trim(), d = $('hoDt').value; if (!n) return err('hoN', tr('eTx')); if (!HRC.isDay(d)) return err('hoDt', tr('heDate')); HV.sf.hol.push({ d: $('hoY').checked ? d.slice(5) : d, n: [n, n, n] }); HV.sf.hol.sort((a, b) => a.d.slice(-5).localeCompare(b.d.slice(-5))); redraw(); };",
+"/** Where this device is now, or an error the person can act on. */",
+"const whereAmI = () => new Promise((ok2, no2) => { if (!navigator.geolocation) return no2({ code: 'NOPOS' }); navigator.geolocation.getCurrentPosition(g => ok2({ la: Math.round(g.coords.latitude * 1e6) / 1e6, lo: Math.round(g.coords.longitude * 1e6) / 1e6, ac: Math.round(g.coords.accuracy || 0) }), () => no2({ code: 'NOPOS' }), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }); });",
+"A.hHere = () => hrDo(async () => { const g = await whereAmI(); Object.assign(HV.sf.geo, { la: g.la, lo: g.lo }); redraw(); toast(tr('hHereOk', g.ac), 'ok'); });",
+"A.hKv = async () => { const H = HR[ST.prop], kv = { ...H.C.kv, [ST.prop]: (H.C.kv[ST.prop] || 0) + 1 }; await hrSave([['set/main', { ...H.set, kv }]], 'hKvDone'); };",
+"A.hSetSave = async () => {",
+"  const S = HV.sf, H = HR[ST.prop], C = H.C, p = ST.prop, O = {}, lim = { grace: [0, 120], otStep: [1, 120], otDay: [0, 12], otMonth: [0, 200], night: [0, 200], cut: [0, 27], days: [1, 31], hours: [1, 12], week: [1, 84] }; for (const k of Object.keys(lim)) { const v = num(S[k]); if (v == null || v < lim[k][0] || v > lim[k][1]) return err('s_' + k, tr('heRange', ...lim[k])); O[k] = v; }",
+"  O.rate = {}; for (const k of Object.keys(S.rate)) { const v = num(S.rate[k]); if (v == null || v < 0 || v > 1000) return err('s_rate_' + k, tr('heNum')); O.rate[k] = v; } O.ss = {}; for (const k of ['me', 'er', 'cap']) { const v = num(String(S.ss[k]).replace(/,/g, '')); if (v == null || v < 0) return err('s_ss_' + k, tr('heNum')); O.ss[k] = v; }",
+"  O.tax = []; let low = 0; for (let i = 0; i < S.tax.length; i++) { const last = i === S.tax.length - 1, to = last ? 0 : num(String(S.tax[i][0]).replace(/,/g, '')), pc = num(S.tax[i][1]); if (to == null || pc == null || pc < 0 || pc > 100 || !last && to <= low) return toast(tr('heTax'), 'bad'); O.tax.push([to, pc]); low = to; }",
+"  const sh = {}; for (const d of Object.keys(S.sh)) { sh[d] = {}; for (const c of ['M', 'A', 'N']) { const [a, b, br] = S.sh[d][c]; if (HRC.min(a) == null || HRC.min(b) == null || a === b || num(br || 0) == null) return toast(tr('heShift'), 'bad'); sh[d][c] = [a, b, num(br || 0)]; } }",
+"  if (S.from && !HRC.isDay(S.from)) return err('s_from', tr('heDate')); O.from = S.from; ['pho', 'otClock', 'holShift', 'lateCut', 'taxSS', 'mgrPay'].forEach(k => { O[k] = S[k] ? 1 : 0; }); O.own = S.own; O.hol = S.hol; O.sh = { ...(H.set.sh || {}), [p]: sh }; O.geo = { ...C.geo };",
+"  if (S.own === 'gps') { const la = num(S.geo.la), lo = num(S.geo.lo), r = num(S.geo.r); if (la == null || Math.abs(la) > 90) return err('s_geo_la', tr('heGeo')); if (lo == null || Math.abs(lo) > 180) return err('s_geo_lo', tr('heGeo')); if (r == null || r < 20 || r > 5000) return err('s_geo_r', tr('heRange', 20, 5000)); O.geo[p] = { la, lo, r }; }",
+"  /* Only what differs from the rules in force is stored, so later changes to the standard ones still reach the rest. */",
+"  const next = { ...H.set }; Object.keys(O).forEach(k => { const was = k === 'sh' ? { ...(H.set.sh || {}), [p]: C.sh[p] } : C[k]; if (JSON.stringify(O[k]) !== JSON.stringify(was)) next[k] = O[k]; }); if (await hrSave([['set/main', next]])) { HV.sf = null; redraw(); }",
+"};",
+"</script>",
+"<script>",
+"/* Two screens without an app code: a person's own page on their own phone, and the house device where everyone clocks in. */",
+"",
+"/* ================= my own page ================= */",
+"async function meIn(tok, id, p) {",
+"  Object.assign(ME, { on: 1, tok, id: id || String(tok).split('.')[0].slice(2), p: p || ST.prop, err: '' }); KIO.on = 0; ST.user = null; LS.set('stok', { t: tok, id: ME.id, p: ME.p }); hrForget(); ST.prop = ME.p; saveUI(); render(); scrollTo(0, 0); await meLoad();",
+"}",
+"async function meLoad(ym) {",
+"  try { const r = await hrCall('load', { ym }); if (!ME.on) return; ME.err = ''; ME.p = ST.prop = r.place; WHO[r.me.id] = r.me; srvClock(r.now); hrTake(ME.p, r); render(); }",
+"  catch (e) { if (!ME.on) return; if (e.code === 'AUTH') return meOut(tr('eSession')); ME.err = hrWhy(e); if (!HR[ST.prop]) render(); else toast(ME.err, 'bad'); }",
+"}",
+"function meOut(msg) { ME.on = 0; ME.tok = null; LS.set('stok'); hrForget(); closeDlg(); LX = { p: ST.prop, msg: msg || '' }; render(); scrollTo(0, 0); }",
+"A.meOut = () => meOut(); A.meAgain = () => meLoad();",
+"/** Follows Google's clock, so a wrong clock on a phone does no harm. */",
+"function srvClock(now) { if (!GS || !now) return; const off = dparse(now.d).getTime() + now.m * 6e4 + 3e4 - Date.now(); if (Math.abs(off - CLK) > 6e4) CLK = off; }",
+"const selfTop = () => `<header class=\"top\"><div class=\"w topin\"><span class=\"hl\">${headLogo(ST.prop)}</span><div class=\"tr\">${langSeg()}${btn(KIO.on ? 'kioOut' : 'meOut', '', ic('logout'), 'ib', `aria-label=\"${t('logout')}\" title=\"${t('logout')}\"`)}</div></div></header>`;",
+"function meView() {",
+"  const H = HR[ST.prop], s = WHO[ME.id]; if (!H || !s) return `${selfTop()}<main id=\"main\"><div class=\"w pg self\">${ME.err ? `<p class=\"tip bad\">${ic('wifi-off')}<span>${esc(ME.err)}</span>${btn('meAgain', '', ic('refresh') + t('tryAgain'), 'btn')}</p>` : `<p class=\"empty\" role=\"status\">${ic('refresh')}<span>${t('loading')}</span></p>`}</div></main>`;",
+"  const C = H.C, d = today(), m = hSheets([s], HRC.monthOf(C, d))[0], at = x => hget('att/' + x + '_' + s.id), open = HRC.openAt(at, nowT()), way = open ? 'o' : 'i', code = (H.sched[d] || {})[s.id], T = C.lt.filter(x => x.on), lv = hlist('leave').sort((a, b) => b.from.localeCompare(a.from)), ot = hlist('ot').sort((a, b) => b.d.localeCompare(a.d)), slips = hlist('slip').sort((a, b) => b.id.localeCompare(a.id)), e = hget('emp/' + s.id) || {};",
+"  const days = Array.from({ length: 14 }, (_x, i) => addD(d, i)).filter(x => (H.sched[x] || {})[s.id]), mini = l => l.slice(0, 6).map(x => btn('hReq', x.g + '|' + x.id, `<span>${x.g === 'ot' ? `${fds(x.d)} ${x.a}–${x.b}` : esc(hType(x.k))}<small>${x.g === 'ot' ? esc(x.why || '') : hSpan(x) + ' · ' + t('hDaysN', x.days)}</small></span>${pill({ wait: 'warn', ok: 'ok', no: 'bad', off: 'idle' }[x.st], t('hq_' + x.st))}`, 'rw')).join('') || empty(t('hNoReq'));",
+"  return `${selfTop()}<main id=\"main\"><div class=\"w pg self\"><h1>${t('meHi', L(s.n))}</h1>",
+"  <section class=\"punch ${open ? 'on' : ''}\"><p>${esc(longDate(d))}</p><b class=\"num clk\" id=\"clk\">${nowHM()}</b><p>${esc(hShift(s, d, code))}</p>${open ? `<p class=\"since\">${t('meSince', open.i)}</p>` : ''}",
+"  ${C.own === 'no' ? `<p class=\"mut2\">${t('meHouse')}</p>` : `${C.pho ? `<div class=\"phr\">${photoIn('mePh', t(ME.ph ? 'mePhOk' : 'mePhoto'))}</div>` : ''}<button type=\"button\" class=\"btn big go1\" data-a=\"mePunch\" data-x=\"${way}\">${ic('clock')}${t(way === 'i' ? 'hIn' : 'hOut')}</button>${btn('mePunch', way === 'i' ? 'o' : 'i', t(way === 'i' ? 'meForgotIn' : 'meForgotOut'), 'lnk')}`}</section>",
+"  <section class=\"card\"><h2>${t('meShifts')}</h2>${days.length ? `<div class=\"shx\">${days.map(x => { const c = H.sched[x][s.id], q = HRC.shift(C, ST.prop, s.d, c); return `<div class=\"${x === d ? 'now' : ''}\"><small>${h(DOW[dparse(x).getDay()])} ${fds(x)}</small><i class=\"sh s${c}\">${t('shs_' + c)}</i><small>${q ? HRC.hhmm(q.a) + '–' + HRC.hhmm(q.b) : t('sh_' + c)}</small></div>`; }).join('')}</div>` : empty(t('meNoSched'), 'calendar-week')}</section>",
+"  <section class=\"card\"><h2>${t('meMonth')} <small>${esc(monName(HRC.monthOf(C, d)))}</small></h2><div class=\"kpis\"><div><small>${t('hcWork')}</small><b class=\"num\">${m.n.work}</b></div><div><small>${t('hcHours')}</small><b class=\"num\">${hrs(m.reg)}</b></div><div><small>${t('hcLate')}</small><b class=\"num\">${m.n.late}</b></div><div><small>${t('ht_ot')}</small><b class=\"num\">${hrs(m.ot)}</b></div></div><details><summary>${t('meDays')}</summary>${perRows(m)}</details></section>",
+"  <section class=\"card\"><div class=\"ch\"><h2>${t('ht_leave')}</h2>${btn('hLvNew', '', ic('plus') + t('hLvNew'), 'btn pri')}</div><div class=\"bal\">${T.map(x => [x, HRC.balance(C, e, s.id, lv, x.k, d)]).filter(x => x[1].max != null && x[0].k !== 'maternity' || x[1].used).map(([x, b]) => `<div><small>${h(x.n)}</small><b class=\"num\">${b.early ? '–' : b.left ?? b.used}</b><small>${b.early ? t('hwEarly', x.sm) : b.max == null ? t('meUsed') : t('meOf', b.max)}</small></div>`).join('')}</div>${mini(lv.map(x => ({ ...x, g: 'leave' })))}</section>",
+"  <section class=\"card\"><div class=\"ch\"><h2>${t('ht_ot')}</h2>${btn('hOtNew', '', ic('plus') + t('hOtNew'), 'btn')}</div>${mini(ot.map(x => ({ ...x, g: 'ot' })))}</section>",
+"  <section class=\"card\"><h2>${t('mePay')}</h2>${slips.map(x => btn('meSlip', x.id.slice(0, 7), `<span>${esc(monName(x.id.slice(0, 7)))}</span><b class=\"num\">${money(x.c.net)} ${t('kip')}</b>`, 'rw')).join('') || empty(t('meNoPay'), 'files')}</section></div></main>`;",
+"}",
+"PHOTO.mePh = u => { ME.ph = u; render(); };",
+"A.mePunch = way => hrDo(async () => { const C = hC(); if (C.pho && !ME.ph) throw { code: 'PHOTO' }; const g = C.own === 'gps' ? await whereAmI() : {}, r = await hrCall('punch', { way, ...g, ph: ME.ph }); ME.ph = ''; hrTake(ST.prop, r); render(); toast(tr(way === 'i' ? 'hInOk' : 'hOutOk', r.at), 'ok'); });",
+"A.meSlip = ym => { const c = hget('slip/' + ym + '_' + ME.id).c; DL = { ym }; dlg(`${t('hSlipT')} · ${esc(monName(ym))}`, slipBox(c), btn('hSlipPrint', ME.id, ic('printer') + t('print'), 'btn outb')); };",
+"",
+"/* ================= the house clock device ================= */",
+"A.kioAsk = () => dlg(t('kioMake'), `<p>${t('kioS', PROPS[ST.prop].name)}</p><ul class=\"pl\"><li>${t('kioS1')}</li><li>${t('kioS2')}</li><li>${t('kioS3')}</li></ul>`, btn('close', '', t('cancel')) + btn('kioGo', '', t('kioMake'), 'btn pri'));",
+"A.kioGo = () => hrDo(async () => { const p = ST.prop, r = await hrCall('kiosk', { p }); if (GS) { Sync.flush(p); for (let i = 0; i < 40 && Sync.pending(); i++) await new Promise(x => setTimeout(x, 200)); } A.logout(); if (ST.user) return; LS.set('ktok', { t: r.t, p }); kioIn(r.t, p); });",
+"function kioIn(tok, p) { Object.assign(KIO, { on: 1, tok, p, list: null, err: '' }); ME.on = 0; ST.user = null; ST.prop = p; saveUI(); render(); kioLoad(); }",
+"async function kioLoad() {",
+"  try { const r = await hrCall('load', { p: KIO.p }); if (!KIO.on) return; srvClock(r.now); KIO.list = r.staff; KIO.pho = r.pho; KIO.err = ''; }",
+"  catch (e) { if (!KIO.on) return; if (e.code === 'AUTH') return kioOff(tr('kioEnded')); KIO.err = hrWhy(e); }",
+"  if (!$('dlg').open) render();",
+"}",
+"function kioOff(msg) { KIO.on = 0; KIO.tok = null; LS.set('ktok'); closeDlg(); LX = { p: ST.prop, msg: msg || '' }; render(); }",
+"function kioView() {",
+"  const l = KIO.list; return `${selfTop()}<main id=\"main\"><div class=\"w pg kio\"><div class=\"kioh\"><div><b class=\"num clk\" id=\"clk\">${nowHM()}</b><p>${esc(longDate(today()))}</p></div><h1>${t('kioT')}</h1></div>",
+"  ${KIO.err ? `<p class=\"tip bad\">${ic('wifi-off')}<span>${esc(KIO.err)}</span>${btn('kioAgain', '', ic('refresh') + t('tryAgain'), 'btn')}</p>` : ''}${!l ? `<p class=\"empty\" role=\"status\">${ic('refresh')}<span>${t('loading')}</span></p>` : `<div class=\"kdeps\">` + DKEYS[ST.prop].map(k => [k, l.filter(s => s.d === k)]).filter(x => x[1].length).map(([k, q]) => `<section><h2>${esc(dn(k))}</h2><div class=\"kng\">${q.map(s => btn('kioPick', s.id, `<b>${h(s.n)}</b><small>${s.in ? t('meSince', s.in) : s.code ? t('kioOutNow') : t('kioNoCode')}</small>`, 'kn' + (s.in ? ' on' : ''), s.code ? '' : 'disabled')).join('')}</div></section>`).join('') + '</div>'}</div></main>`;",
+"}",
+"A.kioAgain = () => kioLoad();",
+"A.kioPick = id => { const s = KIO.list.find(x => x.id === id); KIO.pin = ''; KIO.s = s; KIO.ph = ''; kioPad(); };",
+"const kioPad = () => { const s = KIO.s; dlg(h(s.n), `<p class=\"ctr\">${t('kioPin')}</p><p class=\"dots\" role=\"status\" aria-label=\"${KIO.pin.length}/4\">${[0, 1, 2, 3].map(i => `<i class=\"${i < KIO.pin.length ? 'f' : ''}\"></i>`).join('')}</p>${KIO.msg ? `<p class=\"em ctr\" role=\"alert\">${esc(KIO.msg)}</p>` : ''}<div class=\"pad\">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '<'].map(n => n === '' ? '<span></span>' : btn('kioKey', n, n === '<' ? ic('arrow-left') : n, 'pk', n === '<' ? `aria-label=\"${t('remove')}\"` : '')).join('')}</div>${KIO.pho ? `<div class=\"phr ctr\">${photoIn('kioPh', t(KIO.ph ? 'mePhOk' : 'mePhoto'))}</div>` : ''}<div class=\"g2 pr\">${['i', 'o'].map(w => btn('kioHit', w, ic(w === 'i' ? 'arrow-right' : 'logout') + t(w === 'i' ? 'hIn' : 'hOut'), 'btn big' + ((w === 'o') === !!s.in ? ' pri' : ''), KIO.pin.length === 4 && (!KIO.pho || KIO.ph) ? '' : 'disabled')).join('')}</div>`, '', 'kiod'); };",
+"A.kioKey = n => { KIO.msg = ''; if (n === '<') KIO.pin = KIO.pin.slice(0, -1); else if (KIO.pin.length < 4) KIO.pin += n; kioPad(); };",
+"document.addEventListener('keydown', e => { if (!KIO.on || !$('dlg').open || !$('dlg').classList.contains('kiod')) return; if (/^\\d$/.test(e.key)) A.kioKey(e.key); else if (e.key === 'Backspace') A.kioKey('<'); });",
+"PHOTO.kioPh = u => { KIO.ph = u; kioPad(); };",
+"A.kioHit = way => hrDo(async () => {",
+"  const s = KIO.s; try { const r = await hrCall('punch', { p: KIO.p, s: s.id, pin: KIO.pin, way, ph: KIO.ph }); KIO.pin = ''; s.in = way === 'i' ? r.at : ''; dlg(h(s.n), `<div class=\"kdone\">${ic('circle-check')}<b class=\"num\">${r.at}</b><p>${t(way === 'i' ? 'kioIn' : 'kioOut2', L(s.n))}</p></div>`, '', 'kiod done'); clearTimeout(KIO.tm); KIO.tm = setTimeout(() => { if ($('dlg').classList.contains('done')) closeDlg(); render(); kioLoad(); }, 3500); }",
+"  catch (e) { KIO.pin = ''; KIO.msg = hrWhy(e); if (e.code === 'AUTH') return kioOff(tr('kioEnded')); kioPad(); }",
+"});",
+"A.kioOut = () => { DL = {}; dlg(t('kioLeave'), `<p>${t('kioLeaveS')}</p>${field(t('code'), '<input id=\"koC\" type=\"password\" inputmode=\"numeric\" autocomplete=\"off\" data-m=\"D.c\">')}`, btn('kioOutYes', '', t('kioLeave'), 'btn pri')); };",
+"A.kioOutYes = () => hrDo(async () => { const c = (DL.c || '').trim(); if (GS) { try { await Sync.call('apiLogin', { code: c, p: KIO.p, dev: LS.get('dev', 'kiosk') }).then(r => { if (r.staff) throw { code: 'CODE' }; }); } catch (e) { return err('koC', tr(e.code === 'LOCKED' ? 'eLocked' : e.code === 'CODE' || e.code === 'PLACE' ? 'eCodeBad' : 'eServer', 15)); } } else if (!Object.prototype.hasOwnProperty.call(USERS, c)) return err('koC', tr('eCodeBad')); kioOff(); });",
+"",
+"/* ---------- keeping both screens fresh ---------- */",
+"setInterval(() => { const e = $('clk'); if (e) e.textContent = nowHM(); }, 5000);",
+"setInterval(() => { if (document.visibilityState !== 'visible' || $('dlg').open || HBUSY) return; if (KIO.on) kioLoad(); else if (ME.on) meLoad(); }, 3e5);",
+"document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || $('dlg').open || HBUSY) return; if (KIO.on) kioLoad(); else if (ME.on && HR[ST.prop]) meLoad(); });",
+"/** First screen of this device. */",
+"function start() { const k = LS.get('ktok', null), s = LS.get('stok', null); if (k && k.t) return kioIn(k.t, k.p); if (s && s.t) return meIn(s.t, s.id, s.p); if (GS) Sync.boot(); else render(); }",
+"</script>",
+"<script>",
+"/* Sample people data for the plain page, kept in this browser. It answers through HRC.api, the same rules the Google side uses. */",
+"let HDB = null;",
+"const demoStaff = () => PK.flatMap(p => (STAFFX[p] || []).map(s => ({ ...s, place: p, on: s.on !== false })));",
+"const demoSave = () => LS.set('hr_rows', HDB);",
+"function demoRows() {",
+"  if (HDB) return HDB; HDB = LS.get('hr_rows', null); if (HDB && HDB['set/main']) return HDB; HDB = { 'set/main': { from: addD(today(), -62) } }; const C = HRC.conf(HDB['set/main']), d0 = today(), cash = { kit: 3600000, eng: 3500000, fo: 3300000, spa: 3200000 };",
+"  const papers = ['cv', 'idc', 'edu', 'health', 'photo', 'contract', 'rules'];",
+"  PK.forEach(p => { const D = db(p); STAFF[p].forEach((s, n) => {",
+"    const r = rng('hr' + p + s.id), start = addD(d0, n === 5 ? -40 : -Math.round(200 + r() * 1500)), e = HDB['emp/' + s.id] = { start, tel: '020 5550 ' + String(1000 + Math.floor(r() * 8999)), nat: 'Lao', sos: {}, docs: Object.fromEntries(papers.filter(() => r() > .12).map(k => [k, { v: 1, d: start }])), lv: {}, pay: { type: n % 9 === 8 ? 'day' : 'month', base: n % 9 === 8 ? 130000 : (cash[s.d] || 2900000) + (s.head ? 1400000 : 0), al: s.head ? [{ n: L(_('ค่าตำแหน่ง|ເງິນຕຳແໜ່ງ|Position')), v: 300000 }] : [], ss: 1, tax: 1, bank: '' }, code: String(50000000 + PK.indexOf(p) * 1000000 + (n + 1) * 1111) };",
+"    if (n === 2) delete e.code;",
+"    for (let i = -61; i <= 0; i++) {",
+"      const d = addD(d0, i), c = (D.sched[d] || {})[s.id], k = 'att/' + d.slice(0, 7) + '_' + s.id, q = rng('at' + p + d + s.id); if (d < start) continue;",
+"      if (c === 'L') { const t2 = q() < .5 ? 'sick' : q() < .7 ? 'annual' : 'personal'; HDB['leave/dm' + p[0] + s.id + d.replace(/-/g, '').slice(2)] = { s: s.id, k: t2, from: d, to: d, half: 0, days: 1, why: '', st: 'ok', was: {}, by: 'u4', at: addD(d, -2) + ' 09:10', hist: [{ a: 'wait', by: 'u4', at: addD(d, -2) + ' 09:10', n: '' }, { a: 'ok', by: 'u3', at: addD(d, -2) + ' 16:20', n: '' }] }; continue; }",
+"      const sh = HRC.shift(C, p, s.d, c); if (!sh) continue; const x = q(), inn = sh.a - 12 + Math.round(q() * 12) + (x > .94 ? 15 + Math.round(q() * 30) : 0), extra = q() > .93 ? 60 + Math.round(q() * 90) : 0, out = sh.b + Math.round(q() * 9) + extra, now = -i * 1440 + nowMin(); if (x < .006 && i < -2 || inn > now) continue;",
+"      const w = { i: HRC.hhmm(inn), iv: 'k' }; if (out <= now && !(x > .5 && x < .506)) { w.o = HRC.hhmm(out); w.ov = 'k'; } (HDB[k] = HDB[k] || {})[d.slice(8)] = { w: [w] };",
+"      if (extra && i < -3 && w.o) HDB['ot/dm' + p[0] + s.id + d.replace(/-/g, '').slice(2)] = { s: s.id, d, a: HRC.hhmm(sh.b), b: HRC.hhmm(sh.b + Math.floor(extra / 30) * 30), why: L(_('งานค้างจากกะ|ວຽກຄ້າງຈາກກະ|Work left from the shift')), st: 'ok', by: 'u4', at: d + ' 15:00', hist: [{ a: 'ok', by: 'u3', at: addD(d, 1) + ' 09:00', n: '' }] };",
+"    }",
+"  }); const S = STAFF[p], ask = (k, v) => { HDB[k] = { ...v, st: 'wait', by: 'u4', at: d0 + ' 09:05', hist: [{ a: 'wait', by: 'u4', at: d0 + ' 09:05', n: '' }] }; };",
+"  ask('leave/demo' + p[0] + '1', { s: S[4].id, k: 'annual', from: addD(d0, 5), to: addD(d0, 7), half: 0, days: 3, why: L(_('กลับบ้านเยี่ยมครอบครัว|ກັບບ້ານຢາມຄອບຄົວ|Visiting family')) }); ask('ot/demo' + p[0] + '1', { s: S[7].id, d: addD(d0, 1), a: '15:00', b: '18:00', why: L(_('งานเลี้ยง 40 คน|ງານລ້ຽງ 40 ຄົນ|Party for 40')) }); });",
+"  demoSave(); return HDB;",
+"}",
+"/** The Google side, played by this browser. */",
+"async function hrDemo(a, q) {",
+"  const M = demoRows(), now = nowT(), u = ST.user, w = KIO.on ? { type: 'kiosk', p: KIO.p } : ME.on ? { type: 'staff', id: ME.id, p: ME.p } : { type: 'user', id: u.id, lv: RANK[u.lv], places: RANK[u.lv] >= 3 ? PK : [ST.prop] };",
+"  await new Promise(r => setTimeout(r, 30)); if (a === 'kiosk') return { t: 'demo' };",
+"  const box = { all: () => Object.entries(M), get: k => M[k] || null, put: l => { l.forEach(([k, v]) => { if (v == null) delete M[k]; else M[k] = JSON.parse(JSON.stringify(v)); }); demoSave(); }, staff: demoStaff, sched: p => db(p), now, newCode: () => String(10000000 + Math.floor(Math.random() * 89999999)), miss: () => false,",
+"    putStaff: x => { const s = { id: x.id || 's' + uid().slice(-8), d: x.d, n: x.n, head: x.head, on: x.on }, p = x.place, l = STAFFX[p], i = l.findIndex(y => y.id === s.id); if (i >= 0) l[i] = s; else l.push(s); demoPeople(); LS.set('staffx', STAFFX); return s.id; } };",
+"  return JSON.parse(JSON.stringify(HRC.api({ a, ...q }, w, box)));",
+"}",
+"/** Puts people added or changed in this browser in place. */",
+"function demoPeople() { PK.forEach(p => { STAFF[p] = STAFFX[p].filter(s => s.on !== false); STAFFX[p].forEach(s => { WHO[s.id] = s; }); }); }",
+"const STAFF0 = JSON.stringify(STAFF);",
+"function demoReset() { HDB = null; LS.set('hr_rows'); LS.set('staffx'); Object.assign(STAFFX, JSON.parse(STAFF0)); demoPeople(); hrForget(); }",
+"if (!GS) { const x = LS.get('staffx', null); if (x && PK.every(p => Array.isArray(x[p]))) { Object.assign(STAFFX, x); demoPeople(); } }",
+"const demoCode = code => { const M = demoRows(), k = Object.keys(M).find(x => x.startsWith('emp/') && M[x].code === code), s = k && demoStaff().find(y => y.id === k.slice(4) && y.on); return s || null; };",
+"A.demoMe = () => { const s = demoStaff().find(y => y.place === LX.p && !y.head); demoRows(); meIn('demo', s.id, LX.p); };",
+"A.demoKio = () => { LS.set('ktok', { t: 'demo', p: LX.p }); kioIn('demo', LX.p); };",
+"</script>",
+"<script>",
 "/* Tools, documents and assistant, staff schedule, app reports, usage statistics. */",
 "const TOOL = {};",
 "A.tool = k => { DL = {}; TOOL[k](); };",
@@ -2372,17 +3864,30 @@ const PAGE = [
 "",
 "/* ================= staff schedule ================= */",
 "let WK = 0; const SHC = ['M', 'A', 'N', 'O', 'L'];",
+"/** The problems worth a look before a week is approved. */",
+"const schIssues = (p, ds) => HRC.roster(hC(p), p, STAFF[p], ds.filter(d => d >= today()), db(p).sched, hlist('leave', p)).map(x => tr('hi_' + x.k, x.s ? nm(x.s) : fds(x.d), x.n || (x.dep ? dn(x.dep, p) : x.s ? fds(x.d || ds[0]) : '')));",
+"/** Who may change a day: managers any day from now on, department heads only until it is published. */",
+"const schMay = (D, d) => d >= today() && (can('mgr') || !D.pub[d]);",
 "VIEW.staff = () => {",
-"  const p = ST.prop, D = db(p), st = addD(today(), -((dparse(today()).getDay() + 6) % 7) + WK * 7), ds = Array.from({ length: 7 }, (_x, i) => addD(st, i)), ed = can('mgr'), unp = ds.filter(d => d >= today() && !D.pub[d]);",
-"  return `<div class=\"w pg\"><div class=\"ph\"><h1>${t('tab_staff')}</h1><div class=\"acts\">${btn('wk', -1, ic('arrow-left'), 'ib', `aria-label=\"${t('prevWk')}\" ${WK <= -1 ? 'disabled' : ''}`)}<b class=\"num\">${fds(ds[0])} – ${fds(ds[6])}</b>${btn('wk', 1, ic('arrow-right'), 'ib', `aria-label=\"${t('nextWk')}\" ${WK >= 1 ? 'disabled' : ''}`)}${btn('schPic', st, ic('camera') + t('mkPic'), 'btn')}${btn('schPrint', st, ic('printer') + t('print'), 'btn outb')}</div></div>",
-"  ${unp.length ? `<p class=\"tip\">${ic('calendar-week')}<span>${t('unpub', unp.map(fds).join(', '))}</span>${ed ? btn('pub', unp.join(','), t('publish'), 'btn pri') : ''}</p>` : `<p class=\"tip\">${ic('circle-check')}<span>${t('pubAll')}</span></p>`}",
-"  <p class=\"key\">${SHC.map(k => `<span><i class=\"sh s${k}\">${t('shs_' + k)}</i>${t('sh_' + k)}</span>`).join('')}</p>${ed ? `<p class=\"mut\">${t('schedHow')}</p>` : ''}",
-"  <section class=\"card np\"><div class=\"scroll\"><table class=\"sch\"><thead><tr><th class=\"name\">${t('name')}</th>${ds.map(d => `<th class=\"${d === today() ? 'now' : ''}\">${h(DOW[dparse(d).getDay()])}<small>${+d.slice(8)}</small></th>`).join('')}</tr></thead>${DKEYS[p].map(k => `<tbody><tr class=\"dh2\"><th class=\"name\" colspan=\"8\">${esc(dn(k))}</th></tr>${STAFF[p].filter(s => s.d === k).map(s => `<tr><th class=\"name\" scope=\"row\">${h(s.n)}<small>${h(s.head ? HEAD : POS[s.d])}</small></th>${ds.map(d => { const v = (D.sched[d] || {})[s.id] || 'O', tx = `<i class=\"sh s${v}\">${t('shs_' + v)}</i>`; return `<td class=\"${d === today() ? 'now' : ''}\">${ed && d >= today() ? btn('sch', d + '|' + s.id, tx, 'shb', `aria-label=\"${h(s.n)} ${fds(d)} ${t('sh_' + v)}\"`) : tx}</td>`; }).join('')}</tr>`).join('')}</tbody>`).join('')}<tfoot><tr><th class=\"name\">${t('onDuty')}</th>${ds.map(d => `<td class=\"num\">${STAFF[p].filter(s => 'MAN'.includes((D.sched[d] || {})[s.id] || 'O')).length}</td>`).join('')}</tr></tfoot></table></div></section></div>`;",
+"  const p = ST.prop, D = db(p), st = addD(monday(today()), WK * 7), ds = Array.from({ length: 7 }, (_x, i) => addD(st, i)), mg = can('mgr'), unp = ds.filter(d => d >= today() && !D.pub[d]), ap = D.appr[st] || {}, iss = unp.length ? schIssues(p, ds) : [], code = (d, s) => (D.sched[d] || {})[s], blank = !ds.some(d => STAFF[p].some(s => 'MANL'.includes(code(d, s.id) || 'O'))), hrsOf = k => { const x = HRC.shift(hC(p), p, '', k); return x ? ` ${HRC.hhmm(x.a)}–${HRC.hhmm(x.b)}` : ''; };",
+"  const say = ap.st === 'back' ? t('schBackT', ap.n || '–') : ap.st === 'sent' ? t('schWait', nm(ap.by), fdt(ap.at)) : '';",
+"  return `<div class=\"w pg\"><div class=\"ph\"><h1>${t('tab_staff')}</h1><div class=\"acts\">${btn('wk', -1, ic('arrow-left'), 'ib', `aria-label=\"${t('prevWk')}\" ${WK <= -8 ? 'disabled' : ''}`)}<b class=\"num\">${fds(ds[0])} – ${fds(ds[6])}</b>${btn('wk', 1, ic('arrow-right'), 'ib', `aria-label=\"${t('nextWk')}\" ${WK >= 4 ? 'disabled' : ''}`)}${btn('schPic', st, ic('camera') + t('mkPic'), 'btn')}${btn('schPrint', st, ic('printer') + t('print'), 'btn outb')}</div></div>",
+"  ${unp.length ? `<div class=\"tip ${ap.st === 'back' ? 'bad' : ''}\">${ic('calendar-week')}<span>${say ? `${say}<br>` : ''}${t('unpub', unp.map(fds).join(', '))}</span>${blank && WK > -8 ? btn('schCopy', st, ic('copy') + t('schCopy'), 'btn') : ''}${blank ? '' : mg ? (ap.st === 'sent' ? btn('schBack', st, t('schBack'), 'btn') : '') + btn('pub', unp.join(','), t('schOk'), 'btn pri') : ap.st === 'sent' ? '' : btn('schSend', st, t('schSend'), 'btn pri')}</div>` : ds[6] >= today() ? `<p class=\"tip\">${ic('circle-check')}<span>${t('pubAll')}${ap.st === 'ok' && ap.ok ? '<br>' + t('schOkBy', nm(ap.ok), fdt(ap.okAt)) : ''}</span></p>` : ''}",
+"  ${unp.length && !blank ? iss.length ? `<details class=\"card iss\" ${mg && ap.st === 'sent' ? 'open' : ''}><summary>${ic('alert-triangle')}${t('schIss')} <small>${iss.length}</small></summary><ul class=\"pl\">${iss.slice(0, 40).map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : `<p class=\"mut okl\">${ic('circle-check')} ${t('schClean')}</p>` : ''}",
+"  <p class=\"key\">${SHC.map(k => `<span><i class=\"sh s${k}\">${t('shs_' + k)}</i>${t('sh_' + k)}${hrsOf(k)}</span>`).join('')}</p>${ds[6] >= today() ? `<p class=\"mut\">${t(mg ? 'schedHow' : 'schHowSup')}</p>` : ''}",
+"  <section class=\"card np\"><div class=\"scroll\"><table class=\"sch\"><thead><tr><th class=\"name\">${t('name')}</th>${ds.map(d => `<th class=\"${d === today() ? 'now' : ''}\">${h(DOW[dparse(d).getDay()])}<small>${+d.slice(8)}</small></th>`).join('')}</tr></thead>${DKEYS[p].map(k => `<tbody><tr class=\"dh2\"><th class=\"name\" colspan=\"8\">${esc(dn(k))}</th></tr>${STAFF[p].filter(s => s.d === k).map(s => `<tr><th class=\"name\" scope=\"row\">${h(s.n)}<small>${h(s.head ? HEAD : POS[s.d])}</small></th>${ds.map(d => { const v = code(d, s.id) || 'O', tx = `<i class=\"sh s${v}\">${t('shs_' + v)}</i>`; return `<td class=\"${d === today() ? 'now' : ''}\">${schMay(D, d) ? btn('sch', d + '|' + s.id, tx, 'shb', `aria-label=\"${h(s.n)} ${fds(d)} ${t('sh_' + v)}\"`) : tx}</td>`; }).join('')}</tr>`).join('')}</tbody>`).join('')}<tfoot><tr><th class=\"name\">${t('onDuty')}</th>${ds.map(d => `<td class=\"num\">${STAFF[p].filter(s => 'MAN'.includes(code(d, s.id) || 'O')).length}</td>`).join('')}</tr></tfoot></table></div></section></div>`;",
 "};",
-"A.wk = n => { WK = Math.max(-1, Math.min(1, WK + +n)); redraw(); };",
-"A.sch = x => { const [d, id] = x.split('|'), D = db(); D.sched[d] ??= {}; D.sched[d][id] = SHC[(SHC.indexOf(D.sched[d][id] || 'O') + 1) % 5]; if (D.pub[d] && d > today()) delete D.pub[d]; commit(); redraw(); document.querySelector(`[data-a=\"sch\"][data-x=\"${x}\"]`)?.focus({ preventScroll: true }); };",
-"A.pub = x => { x.split(',').forEach(d => { db().pub[d] = stamp(); }); commit(); redraw(); toast(tr('pubOk'), 'ok'); };",
-"A.schPrint = st => { const p = ST.prop, D = db(p), ds = Array.from({ length: 7 }, (_x, i) => addD(st, i)); printOut(t('tab_staff'), `<table><tr><th>${t('name')}</th><th>${t('dept')}</th>${ds.map(d => `<th>${h(DOW[dparse(d).getDay()])} ${fds(d)}</th>`).join('')}</tr>${STAFF[p].map(s => `<tr><td>${h(s.n)}</td><td>${esc(dn(s.d))}</td>${ds.map(d => `<td>${t('sh_' + ((D.sched[d] || {})[s.id] || 'O'))}</td>`).join('')}</tr>`).join('')}</table>`, 1); };",
+"A.wk = n => { WK = Math.max(-8, Math.min(4, WK + +n)); redraw(); };",
+"/** A day changed after it was approved has to be approved again, so its week opens up too. */",
+"const schTouch = (D, d) => { if (D.pub[d] && d > today()) { delete D.pub[d]; const a = D.appr[monday(d)]; if (a && a.st === 'ok') a.st = 'open'; } };",
+"A.sch = x => { const [d, id] = x.split('|'), D = db(); if (!schMay(D, d)) return; D.sched[d] ??= {}; const c = D.sched[d][id]; D.sched[d][id] = c ? SHC[(SHC.indexOf(c) + 1) % 5] : 'M'; schTouch(D, d); commit(); redraw(); document.querySelector(`[data-a=\"sch\"][data-x=\"${x}\"]`)?.focus({ preventScroll: true }); };",
+"A.pub = x => { const D = db(), ds = x.split(','), w = monday(ds[0]), a = D.appr[w]; ds.forEach(d => { D.pub[d] = stamp(); }); D.appr[w] = { by: ST.user.id, at: stamp(), ...(a || {}), st: 'ok', ok: ST.user.id, okAt: stamp(), n: '' }; commit(); redraw(); toast(tr('pubOk'), 'ok'); };",
+"A.schSend = w => { const D = db(), a = D.appr[w]; if (a) delete D.appr[w]; D.appr[w] = { by: ST.user.id, at: stamp(), st: 'sent', n: '' }; commit(); redraw(); toast(tr('schSent'), 'ok'); };",
+"A.schBack = w => { DL = { n: '' }; dlg(t('schBack'), field(t('schBackQ'), '<textarea id=\"sbN\" rows=\"3\" data-m=\"D.n\"></textarea>', 1), btn('schBackYes', w, t('schBack'), 'btn pri')); };",
+"A.schBackYes = w => { const n = (DL.n || '').trim(); if (!n) return err('sbN', tr('eTx')); Object.assign(db().appr[w], { st: 'back', n }); commit(); closeDlg(); redraw(); toast(tr('schBackOk'), 'ok'); };",
+"/** Fills an empty week from the one before it. Leave is not carried over. */",
+"A.schCopy = w => { const D = db(); let n = 0; for (let i = 0; i < 7; i++) { const d = addD(w, i), q = D.sched[addD(d, -7)] || {}; if (!schMay(D, d)) continue; STAFF[ST.prop].forEach(s => { const c = q[s.id]; if (!c) return; (D.sched[d] = D.sched[d] || {})[s.id] = c === 'L' ? 'O' : c; n++; }); } if (!n) return toast(tr('picNone'), 'bad'); hlist('leave').filter(l => l.st === 'ok' && !l.half).forEach(l => HRC.range(l.from, l.to).forEach(d => { const x = D.sched[d]; if (d >= w && d <= addD(w, 6) && x && 'MAN'.includes(x[l.s] || '-') && schMay(D, d)) x[l.s] = 'L'; })); commit(); redraw(); toast(tr('schCopyOk'), 'ok'); };",
+"A.schPrint = st => { const p = ST.prop, D = db(p), ds = Array.from({ length: 7 }, (_x, i) => addD(st, i)), a = D.appr[st] || {}; printOut(t('tab_staff') + ' ' + fds(ds[0]) + ' – ' + fd(ds[6]), `<table><tr><th>${t('name')}</th><th>${t('dept')}</th>${ds.map(d => `<th>${h(DOW[dparse(d).getDay()])} ${fds(d)}</th>`).join('')}</tr>${STAFF[p].map(s => `<tr><td>${h(s.n)}</td><td>${esc(dn(s.d))}</td>${ds.map(d => `<td>${t('sh_' + ((D.sched[d] || {})[s.id] || 'O'))}</td>`).join('')}</tr>`).join('')}</table><div class=\"sg\"><div>${t('schBy')}${a.by ? ' · ' + esc(nm(a.by)) : ''}</div><div>${t('approvedBy')}${a.st === 'ok' && a.ok ? ' · ' + esc(nm(a.ok)) + ' ' + fdt(a.okAt) : ''}</div></div>`, 1); };",
 "",
 "/* ---------- the week as one picture, for a chat group ---------- */",
 "const PICC = { davoni: { top: '#0F1E38', on: '#F6EFDF', acc: '#D9B77A', band: '#EAE1CF', line: '#DDD2BD', ink: '#14223B', mut: '#5A6273', bg: '#FFFDF9' }, namkhan: { top: '#1F3B2C', on: '#FBF6DF', acc: '#F2C84B', band: '#D3E8E0', line: '#C1DAD0', ink: '#17301F', mut: '#4F665A', bg: '#FFFFFB' } };",
@@ -2457,7 +3962,7 @@ const PAGE = [
 "};",
 "A.stCsv = async () => { const { l } = stData(); if (await saveFile('usage-' + ST.prop + '-' + today() + '.csv', csv([['date', 'user', 'level', 'action', 'detail'], ...l.map(x => [x.d, nm(x.u), WHO[x.u] ? WHO[x.u].lv : '', x.a, x.x || ''])]))) toast(tr('saved'), 'ok'); };",
 "",
-"if (GS) Sync.boot(); else render();",
+"start();",
 "</script>",
 "</body>",
 "</html>",

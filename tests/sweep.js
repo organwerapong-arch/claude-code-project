@@ -18,5 +18,5 @@ const P=process.argv[2];for(const w of P==='odd'?[]:[+P]){const p=await open(w,w
   await p.evaluate(()=>A.logout());}
  await p.context().close();}
 // odd times
-for(const t of P!=='odd'?[]:['2026-12-30T00:05:00+07:00','2026-12-31T23:58:00+07:00','2027-01-01T06:10:00+07:00','2027-03-01T12:00:00+07:00']){const p=await open(1000,800,t);await p.evaluate(()=>signIn('1001'));for(const x of ['checks','dash','sop','docs','staff','fb','stats'])await p.evaluate(x=>A.go(x),x);for(const x of ['queue','month','stats'])await p.evaluate(x=>A.sopTab(x),x);await p.evaluate(()=>A.tool('templog'));await p.context().close()}
+for(const t of P!=='odd'?[]:['2026-12-30T00:05:00+07:00','2026-12-31T23:58:00+07:00','2027-01-01T06:10:00+07:00','2027-03-01T12:00:00+07:00']){const p=await open(1000,800,t);await p.evaluate(()=>signIn('1001'));for(const x of ['checks','dash','sop','docs','staff','hr','fb','stats'])await p.evaluate(x=>A.go(x),x);for(const x of ['queue','month','stats'])await p.evaluate(x=>A.sopTab(x),x);await p.evaluate(()=>A.tool('templog'));await p.context().close()}
 console.log('errors',[...errs]);await b.close()})()

@@ -5,9 +5,10 @@ function apiLogin(x) { return app_().apiLogin(x); }
 function apiLoad(x) { return app_().apiLoad(x); }
 function apiSync(x) { return app_().apiSync(x); }
 function apiPhoto(x) { return app_().apiPhoto(x); }
+function apiHr(x) { return app_().apiHr(x); }
 
 const FROM = 'https://raw.githubusercontent.com/organwerapong-arch/claude-code-project/main/apps-script/parts/';
-const PARTS = { server: 'WYKEWpTF5Qa4DLpIc0AlF9poYxscVplG6PimEWas5WU=', page: 'C9XVS74pvFqmXr3EVCtKz0BLRkUll2fqwBCP7AAgbtI=' };
+const PARTS = { server: 'QEPbmPGxUM1q4znCVsDHLcU54ng773M8Ql9w4JMkZhE=', page: '6KUYPj55PUIPhblm6XadAslYcKmStR3ZaSkYTs9-AlE=' };
 const sheets_ = () => SpreadsheetApp.create('');  /* never run: makes Google ask for Sheets too */
 const good_ = (k, s) => Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)) === PARTS[k];
 
@@ -26,4 +27,4 @@ function part_(k) {
   if (k === 'server') C.put(key, s, 21600);
   return s;
 }
-const app_ = () => new Function('page_', part_('server') + '\nreturn { setup, doGet, apiLogin, apiLoad, apiSync, apiPhoto };')(() => part_('page'));
+const app_ = () => new Function('page_', part_('server') + '\nreturn { setup, doGet, apiLogin, apiLoad, apiSync, apiPhoto, apiHr };')(() => part_('page'));

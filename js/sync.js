@@ -8,7 +8,7 @@ const pic = x => { const id = picId(x); return !id ? `src="${esc(x)}"` : PHC[id]
 const picGet = async x => { const id = picId(x); if (!id) return x || ''; if (!PHC[id]) PHC[id] = (await Sync.call('apiPhoto', { t: Sync.tok, id })).url; return PHC[id]; };
 
 const readJ = s => { try { return JSON.parse(s); } catch (e) { return undefined; } };
-const LISTS = ['subs', 'alerts', 'repairs', 'hand', 'notices', 'audits', 'reqs', 'fb', 'log'], MAPS = ['stock', 'ordered', 'sched', 'pub', 'docs', 'rev'];
+const LISTS = ['subs', 'alerts', 'repairs', 'hand', 'notices', 'audits', 'reqs', 'fb', 'log'], MAPS = ['stock', 'ordered', 'sched', 'pub', 'appr', 'docs', 'rev'];
 const blankDb = () => ({ last: today(), start: Sync.start, ...Object.fromEntries(LISTS.map(k => [k, []])), ...Object.fromEntries(MAPS.map(k => [k, {}])) });
 /** All records of one property as key → JSON text. */
 function flat(D) { const m = new Map(); LISTS.forEach(k => D[k].forEach(x => m.set(k + '/' + x.id, JSON.stringify(x)))); MAPS.forEach(k => Object.entries(D[k]).forEach(([i, x]) => m.set(k + '/' + i, JSON.stringify(x)))); return m; }
@@ -22,7 +22,7 @@ const Sync = {
   tok: null, start: '', down: false, seen: {}, sent: {}, rev: {}, abs: {}, busy: {}, timer: {}, wait: 0, stale: false, drawn: 0,
   /** Calls one function on the Google side. Refusals come back as an Error with .code. */
   call: (fn, q) => new Promise((ok, no) => google.script.run
-    .withSuccessHandler(s => { const r = JSON.parse(s); if (r.err) no(Object.assign(new Error(r.err), { code: r.err })); else ok(r); })
+    .withSuccessHandler(s => { const r = JSON.parse(s); if (r.err) no(Object.assign(new Error(r.err), { code: r.err, more: r.more })); else ok(r); })
     .withFailureHandler(e => no(Object.assign(new Error(String(e && e.message || e)), { code: 'NET' })))[fn](JSON.stringify(q))),
   box: p => 'out_' + p + '_' + (ST.user ? ST.user.id : ''),
 
@@ -39,10 +39,10 @@ const Sync = {
     if (LX.busy) return; LX.busy = 1; LX.msg = ''; render();
     try {
       let dev = LS.get('dev', null); if (!dev) LS.set('dev', dev = uid() + uid());
-      const r = await this.call('apiLogin', { code, p: LX.p, dev }); LX.busy = 0; this.tok = r.t; LS.set('tok', r.t); ST.tab = 'home'; ST.prop = LX.p; this.enter(r); log('login'); scrollTo(0, 0);
+      const r = await this.call('apiLogin', { code, p: LX.p, dev }); LX.busy = 0; if (r.staff) return meIn(r.t); this.tok = r.t; LS.set('tok', r.t); ST.tab = 'home'; ST.prop = LX.p; this.enter(r); log('login'); scrollTo(0, 0);
     } catch (e) { LX.busy = 0; LX.msg = e.code === 'LOCKED' ? tr('eLocked', 15) : tr({ CODE: 'eCodeBad', PLACE: 'ePlace' }[e.code] || 'eServer'); render(); $('code')?.focus({ preventScroll: true }); }
   },
-  forget() { this.tok = null; LS.set('tok'); clearInterval(this.tick); PK.forEach(p => { delete DBS[p]; delete this.seen[p]; clearTimeout(this.timer[p]); }); this.sent = {}; this.down = false; },
+  forget() { this.tok = null; LS.set('tok'); clearInterval(this.tick); PK.forEach(p => { delete DBS[p]; delete this.seen[p]; clearTimeout(this.timer[p]); }); this.sent = {}; this.down = false; hrForget(); },
   enter(r) {
     CLK = r.now - Date.now() + (420 + new Date().getTimezoneOffset()) * 6e4; this.start = r.start; this.config(r.cfg);
     ST.user = r.user; const mine = Object.keys(r.data); if (!mine.includes(ST.prop)) ST.prop = mine[0];
@@ -55,12 +55,12 @@ const Sync = {
       if (left.sent) { this.sent[p] = left.sent; left.sent.ops.forEach(([k, op]) => { const v = applyOp(S.has(k) ? JSON.parse(S.get(k)) : null, op); putRec(D, k, v); v == null ? S.delete(k) : S.set(k, JSON.stringify(v)); }); }
       play(left.ops); this.touch(p);
     });
-    saveUI(); render(); clearInterval(this.tick); this.tick = setInterval(() => this.poll(), 40000);
+    saveUI(); render(); hrLoad(ST.prop, undefined, 1).then(x => { if (x && ST.user) { this.stale = true; this.refresh(); } }); clearInterval(this.tick); this.tick = setInterval(() => this.poll(), 40000);
   },
   config(c) {
     const fill = (o, x) => { Object.keys(o).forEach(k => { delete o[k]; }); Object.assign(o, x); }, at = (x, p) => x.place === 'all' || x.place === p;
     fill(USERS, Object.fromEntries(c.users.map(u => [u.id, u]))); fill(WHO, {});
-    PK.forEach(p => { STAFF[p] = c.staff.filter(s => s.on && at(s, p) && DKEYS[p].includes(s.d)); PROPS[p].rooms = c.rooms.filter(r => r[0] === 'all' || r[0] === p).map(r => r[1]); });
+    PK.forEach(p => { STAFFX[p] = c.staff.filter(s => at(s, p) && DKEYS[p].includes(s.d)); STAFF[p] = STAFFX[p].filter(s => s.on); PROPS[p].rooms = c.rooms.filter(r => r[0] === 'all' || r[0] === p).map(r => r[1]); });
     c.staff.concat(c.users).forEach(x => { WHO[x.id] = x; }); STOCK.splice(0, STOCK.length, ...c.stock);
   },
 
@@ -96,7 +96,7 @@ const Sync = {
   },
   pending() { return PK.reduce((n, p) => n + (this.seen[p] ? this.ops(p).length + (this.sent[p] ? this.sent[p].ops.length : 0) : 0), 0); },
   mark() { clearTimeout(this.bar); this.bar = setTimeout(netBar, this.down ? 0 : 1500); },
-  poll() { if (document.visibilityState !== 'visible' || !ST.user) return; Object.keys(this.seen).forEach(p => this.flush(p)); if (Date.now() - this.drawn > 3e5) this.stale = true; this.refresh(); },
+  poll() { if (document.visibilityState !== 'visible' || !ST.user) return; Object.keys(this.seen).forEach(p => this.flush(p)); hrPoll(); if (Date.now() - this.drawn > 3e5) this.stale = true; this.refresh(); },
   /** Shows other people's changes, but never while someone is typing or filling in a form. */
   refresh() {
     if (!this.stale || !ST.user || FM || AU.form || $('dlg').open || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;

@@ -1,7 +1,7 @@
 /* A stand-in for Google Apps Script, strict about the things the real one refuses: writing outside the grid, uneven rows,
    cells over 50,000 characters, text that would turn into a formula. Runs apps-script/Code.gs and serves the page inside it. */
 const fs = require('fs'), path = require('path'), vm = require('vm'), http = require('http'), crypto = require('crypto');
-const dir = path.join(__dirname, '..', 'apps-script'), HEAD = ['doGet', 'setup', 'apiLogin', 'apiLoad', 'apiSync', 'apiPhoto'];
+const dir = path.join(__dirname, '..', 'apps-script'), HEAD = ['doGet', 'setup', 'apiLogin', 'apiLoad', 'apiSync', 'apiPhoto', 'apiHr'];
 /** `script` is Code.gs or Short.gs; the short one may fetch only from our own parts folder. */
 exports.world = (script = process.env.GS || 'Code.gs') => {
   let seq = 0; const W = { props: {}, cache: {}, files: {}, folders: {}, books: {}, logs: [], calls: 0, reads: 0, locked: 0 };

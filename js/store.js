@@ -30,6 +30,7 @@ const clock = () => new Date(Date.now() + CLK);
 const today = () => dkey(clock());
 const addD = (s, n) => { const d = dparse(s); d.setDate(d.getDate() + n); return dkey(d); };
 const diffD = (a, b) => Math.round((dparse(b) - dparse(a)) / 864e5);
+const monday = s => addD(s, -((dparse(s).getDay() + 6) % 7));
 const nowMin = () => { const d = clock(); return d.getHours() * 60 + d.getMinutes(); };
 const mins = s => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
 const hm = m => { m = Math.max(0, Math.min(1439, Math.round(m))); return p2(Math.floor(m / 60)) + ':' + p2(m % 60); };
@@ -58,6 +59,8 @@ const pick = (r, a) => a[Math.floor(r() * a.length)];
 /* ---------- lookups ---------- */
 const WHO = {};
 PK.forEach(p => STAFF[p].forEach(s => { WHO[s.id] = s; }));
+/** Everyone on the list of a place, including people who have left. STAFF holds only those who can be given work. */
+const STAFFX = JSON.parse(JSON.stringify(STAFF));
 Object.values(USERS).forEach(u => { WHO[u.id] = u; });
 const nm = id => WHO[id] ? L(WHO[id].n) : L(id);
 const dn = (k, p) => { const x = DEPT[k]; if (!x) return tr('allDept'); return L(Array.isArray(x[1]) ? x[1] : x[1][p || ST.prop]); };
@@ -75,7 +78,7 @@ function db(p) {
   if (GS) return DBS[p] || (DBS[p] = blankDb());
   if (!DBS[p]) {
     DBS[p] = LS.get('db_' + p, null) || seed(p);
-    if (DBS[p].last !== today()) rollover(p);
+    DBS[p].appr = DBS[p].appr || {}; if (DBS[p].last !== today()) rollover(p);
   }
   return DBS[p];
 }
@@ -121,7 +124,7 @@ function fill(p, D, d, until) {
   });
 }
 function schedFill(p, D) {
-  for (let i = -7; i <= 13; i++) {
+  for (let i = -62; i <= 13; i++) {
     const d = addD(today(), i); if (D.sched[d]) continue;
     D.sched[d] = {}; if (i <= 0) D.pub[d] = addD(d, -1) + ' 17:30';
     const w = dparse(d).getDay();
@@ -129,7 +132,7 @@ function schedFill(p, D) {
   }
 }
 function seed(p) {
-  const D = { last: today(), subs: [], alerts: [], repairs: [], hand: [], notices: [], audits: [], reqs: [], stock: {}, ordered: {}, sched: {}, pub: {}, fb: [], log: [], docs: {}, rev: {}, months: {} };
+  const D = { last: today(), subs: [], alerts: [], repairs: [], hand: [], notices: [], audits: [], reqs: [], stock: {}, ordered: {}, sched: {}, pub: {}, appr: {}, fb: [], log: [], docs: {}, rev: {}, months: {} };
   const now = today(), r = rng('seed' + p), nam = p === 'namkhan', S = STAFF[p];
   for (let i = 30; i > 0; i--) fill(p, D, addD(now, -i), 1440);
   fill(p, D, now, nowMin()); schedFill(p, D);

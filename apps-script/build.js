@@ -1,5 +1,5 @@
 /* Makes the one file that is pasted into the Google Apps Script editor, from the same source as the plain page:
-     apps-script/Code.gs = src/server.gs + js/merge.js + the starting lists + the whole page as text
+     apps-script/Code.gs = src/server.gs + js/merge.js + js/hr-core.js + the starting lists + the whole page as text
    and a short version for a phone, where pasting a long file is hard:
      apps-script/Short.gs fetches the same code from apps-script/parts once and keeps it in Drive. The parts are named
      after their fingerprint, and Short.gs runs nothing else. Keep old parts: installed copies may still ask for them.
@@ -33,7 +33,7 @@ const START = {
   ],
 };
 const head = '/* Built by apps-script/build.js. Edit apps-script/src/server.gs and js/ instead of this file. */\n';
-const code = head + read('apps-script/src/server.gs').replace(/^(const TZ = )/m, () => '/* Lists the Sheet starts with. After the first run, only the Sheet counts. */\nconst START_DATA = ' + JSON.stringify(START) + ';\nconst TZ = ') + '\n' + read('js/merge.js');
+const code = head + read('apps-script/src/server.gs').replace(/^(const TZ = )/m, () => '/* Lists the Sheet starts with. After the first run, only the Sheet counts. */\nconst START_DATA = ' + JSON.stringify(START) + ';\nconst TZ = ') + '\n' + read('js/merge.js') + '\n' + read('js/hr-core.js');
 
 let page = read('index.html').replace(/<meta name="(claude:search|viewport)"[^>]*>\n/g, '');
 page = page.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_m, f) => '<style>\n' + read(f) + '</style>').replace(/<script src="(js\/[^"]+)"><\/script>/g, (_m, f) => '<script>\n' + read(f) + '</script>');

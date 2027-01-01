@@ -5,6 +5,7 @@ function apiLogin(x) { return app_().apiLogin(x); }
 function apiLoad(x) { return app_().apiLoad(x); }
 function apiSync(x) { return app_().apiSync(x); }
 function apiPhoto(x) { return app_().apiPhoto(x); }
+function apiHr(x) { return app_().apiHr(x); }
 
 const FROM = 'https://raw.githubusercontent.com/organwerapong-arch/claude-code-project/main/apps-script/parts/';
 const PARTS = { server: 'SUM_server', page: 'SUM_page' };
@@ -26,4 +27,4 @@ function part_(k) {
   if (k === 'server') C.put(key, s, 21600);
   return s;
 }
-const app_ = () => new Function('page_', part_('server') + '\nreturn { setup, doGet, apiLogin, apiLoad, apiSync, apiPhoto };')(() => part_('page'));
+const app_ = () => new Function('page_', part_('server') + '\nreturn { setup, doGet, apiLogin, apiLoad, apiSync, apiPhoto, apiHr };')(() => part_('page'));
