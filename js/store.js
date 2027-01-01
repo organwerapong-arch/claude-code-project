@@ -70,6 +70,10 @@ const stockBy = k => STOCK.find(i => i.k === k) || { k, n: k, u: '', price: 0, m
 const docDay = d => addD(GS ? Sync.start.slice(0, 10) : today(), GS ? 0 : -d.days);
 const docsOf = p => DOCS.filter(d => !d.only || d.only === p).map(d => ({ ...d, ...(db(p).docs[d.id] || {}) }));
 const can = lv => ST.user && RANK[ST.user.lv] >= RANK[lv];
+/** HR and the owner: the only ones who open people's records and approve schedules. */
+const isHr = () => !!ST.user && HRC.isHr(ST.user.lv);
+/** Whether this person works with both properties. */
+const both = () => GS ? PK.every(p => Sync.seen[p]) : can('area') || isHr();
 
 /* ---------- saved data ---------- */
 const DBS = {};

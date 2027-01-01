@@ -198,10 +198,10 @@ const STAFF = {
     n16;sto;จินดา|ຈິນດາ|Chinda;1
     n17;pub;บุนทัน|ບຸນທັນ|Bounthan;1`),
 };
-const LEVELS = { owner: _('เจ้าของ|ເຈົ້າຂອງ|Owner'), area: _('ผู้จัดการพื้นที่|ຜູ້ຈັດການເຂດ|Area manager'), mgr: _('ผู้จัดการ|ຜູ້ຈັດການ|Manager'), sup: _('หัวหน้าแผนก|ຫົວໜ້າພະແນກ|Supervisor') };
-const RANK = { sup: 1, mgr: 2, area: 3, owner: 4 };
+const LEVELS = { owner: _('เจ้าของ|ເຈົ້າຂອງ|Owner'), area: _('ผู้จัดการพื้นที่|ຜູ້ຈັດການເຂດ|Area manager'), mgr: _('ผู้จัดการ|ຜູ້ຈັດການ|Manager'), sup: _('หัวหน้าแผนก|ຫົວໜ້າພະແນກ|Supervisor'), hr: _('ฝ่ายบุคคล (HR)|ຝ່າຍບຸກຄະລາກອນ (HR)|HR') };
+const RANK = { sup: 1, hr: 1, mgr: 2, area: 3, owner: 4 };   /* HR stands beside the ladder, see isHr() */
 /* Sample sign-in codes. In real use these live on the server only. */
-const USERS = { 1001: { id: 'u1', lv: 'owner', n: _('คุณวีระ|ທ່ານວີຣະ|Vira') }, 2002: { id: 'u2', lv: 'area', n: _('คุณอานง|ທ່ານອານົງ|Anong') }, 3003: { id: 'u3', lv: 'mgr', n: _('คุณสุดา|ທ່ານສຸດາ|Souda') }, 4004: { id: 'u4', lv: 'sup', n: _('คุณโจ|ທ່ານໂຈ|Jo') } };
+const USERS = { 1001: { id: 'u1', lv: 'owner', n: _('คุณวีระ|ທ່ານວີຣະ|Vira') }, 2002: { id: 'u2', lv: 'area', n: _('คุณอานง|ທ່ານອານົງ|Anong') }, 3003: { id: 'u3', lv: 'mgr', n: _('คุณสุดา|ທ່ານສຸດາ|Souda') }, 4004: { id: 'u4', lv: 'sup', n: _('คุณโจ|ທ່ານໂຈ|Jo') }, 5005: { id: 'u5', lv: 'hr', n: _('คุณมะนี|ທ່ານມະນີ|Mani') } };
 
 /* SOP evaluation: shared lines first, then the department's own. */
 const SOPALL = items(`

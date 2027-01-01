@@ -39,7 +39,7 @@ const Sync = {
     if (LX.busy) return; LX.busy = 1; LX.msg = ''; render();
     try {
       let dev = LS.get('dev', null); if (!dev) LS.set('dev', dev = uid() + uid());
-      const r = await this.call('apiLogin', { code, p: LX.p, dev }); LX.busy = 0; if (r.staff) return meIn(r.t); this.tok = r.t; LS.set('tok', r.t); ST.tab = 'home'; ST.prop = LX.p; this.enter(r); log('login'); scrollTo(0, 0);
+      const r = await this.call('apiLogin', { code, p: LX.p, dev }); LX.busy = 0; if (r.staff) return meIn(r.t); this.tok = r.t; LS.set('tok', r.t); ST.tab = ''; ST.prop = LX.p; this.enter(r); log('login'); scrollTo(0, 0);
     } catch (e) { LX.busy = 0; LX.msg = e.code === 'LOCKED' ? tr('eLocked', 15) : tr({ CODE: 'eCodeBad', PLACE: 'ePlace' }[e.code] || 'eServer'); render(); $('code')?.focus({ preventScroll: true }); }
   },
   forget() { this.tok = null; LS.set('tok'); clearInterval(this.tick); PK.forEach(p => { delete DBS[p]; delete this.seen[p]; clearTimeout(this.timer[p]); }); this.sent = {}; this.down = false; hrForget(); },
@@ -55,7 +55,7 @@ const Sync = {
       if (left.sent) { this.sent[p] = left.sent; left.sent.ops.forEach(([k, op]) => { const v = applyOp(S.has(k) ? JSON.parse(S.get(k)) : null, op); putRec(D, k, v); v == null ? S.delete(k) : S.set(k, JSON.stringify(v)); }); }
       play(left.ops); this.touch(p);
     });
-    saveUI(); render(); hrLoad(ST.prop, undefined, 1).then(x => { if (x && ST.user) { this.stale = true; this.refresh(); } }); clearInterval(this.tick); this.tick = setInterval(() => this.poll(), 40000);
+    saveUI(); render(); hrWarm(); clearInterval(this.tick); this.tick = setInterval(() => this.poll(), 40000);
   },
   config(c) {
     const fill = (o, x) => { Object.keys(o).forEach(k => { delete o[k]; }); Object.assign(o, x); }, at = (x, p) => x.place === 'all' || x.place === p;

@@ -36,7 +36,6 @@ const HRC = (() => {
     cut: 0, days: 26, hours: 8, week: 48, lateCut: 0,
     ss: { me: 5.5, er: 6, cap: 4500000 }, taxSS: 1,
     tax: [[2500000, 0], [5000000, 5], [15000000, 10], [25000000, 15], [65000000, 20], [0, 25]],
-    mgrPay: 0,
     hol: [
       { d: '01-01', n: ['วันปีใหม่สากล', 'ວັນປີໃໝ່ສາກົນ', 'New Year’s Day'] }, { d: '03-08', n: ['วันสตรีสากล', 'ວັນແມ່ຍິງສາກົນ', 'International Women’s Day'] },
       { d: '04-14', n: ['ปีใหม่ลาว', 'ບຸນປີໃໝ່ລາວ', 'Lao New Year'] }, { d: '04-15', n: ['ปีใหม่ลาว', 'ບຸນປີໃໝ່ລາວ', 'Lao New Year'] }, { d: '04-16', n: ['ปีใหม่ลาว', 'ບຸນປີໃໝ່ລາວ', 'Lao New Year'] },
@@ -197,24 +196,26 @@ const HRC = (() => {
   const stop = (code, more) => { throw Object.assign(new Error(code), { code, more }); };
   const KEY = /^(?:set\/main|emp\/[a-z0-9_]{1,30}|(?:att|slip)\/\d{4}-\d\d_[a-z0-9_]{1,30}|(?:leave|ot)\/[a-z0-9]{6,24}|pay\/\d{4}-\d\d_[a-z]{3,12})$/;
   const kind = k => k.slice(0, k.indexOf('/')), rest = k => k.slice(k.indexOf('/') + 1);
-  /** who = { type: 'user', id, lv, places } or { type: 'staff', id, p } or { type: 'kiosk', p } */
-  const rights = (C, w) => ({ sup: w.type === 'user', mgr: w.type === 'user' && w.lv >= 2, set: w.type === 'user' && w.lv >= 3, pay: w.type === 'user' && (w.lv >= 3 || w.lv === 2 && !!C.mgrPay) });
+  /** Only these levels open people's records, decide on requests and approve schedules. */
+  const isHr = lv => lv === 'hr' || lv === 'owner';
+  /** who = { type: 'user', id, hr, lv, places } or { type: 'staff', id, p } or { type: 'kiosk', p }. Managers (lv 2 and up) may only hand in leave for someone. */
+  const rights = w => { const hr = w.type === 'user' && !!w.hr; return { hr, ask: hr || w.type === 'user' && w.lv >= 2 }; };
+  /** The rules a schedule needs. Nothing about pay, tax or codes. */
+  const openSet = s => { const o = {}; ['from', 'sh', 'hol', 'week', 'lt'].forEach(k => { if (s[k] !== undefined) o[k] = s[k]; }); return o; };
   const inPlace = (s, p) => !!s && (s.place === p || s.place === 'all');
   /** The part of a record this person may see, or null. */
   const show = (R, w, k, v) => {
     const g = kind(k);
     if (w.type === 'staff') { if (g === 'emp') { const o = Object.assign({}, v); delete o.code; return o; } return g === 'slip' ? (v.c ? { c: v.c } : null) : g === 'pay' ? null : v; }
-    if (g === 'slip' || g === 'pay') return R.pay ? v : null;
-    if (g === 'emp') { if (R.pay) return v; const o = Object.assign({}, v, { pin: v.code ? 1 : 0 }); delete o.pay; delete o.code; return R.mgr ? o : { start: v.start, end: v.end }; }
-    if (g === 'leave' && !R.mgr && v.by !== w.id) { const o = Object.assign({}, v); delete o.why; delete o.ph; delete o.tel; return o; }
-    return v;
+    if (R.hr) return v; if (g !== 'leave' || !R.ask) return null; if (v.by === w.id) return v;
+    const o = {}; ['s', 'k', 'from', 'to', 'half', 'days', 'st', 'by', 'at'].forEach(c => { if (v[c] !== undefined) o[c] = v[c]; }); return o;
   };
   /**
    * One request from the page.
    * box = { all() → [[key, value]], get(key), put([[key, value|null]]), staff() → list, sched(p) → { sched, pub }, now: { d, m, s }, newCode(), putStaff(row) → id, miss(sid, 1 wrong | -1 right) → true when locked }
    */
   const api = (q, w, box) => {
-    const C = conf(box.get('set/main')), R = rights(C, w), S = box.staff(), by = {}; S.forEach(s => { by[s.id] = s; });
+    const C = conf(box.get('set/main')), R = rights(w), S = box.staff(), by = {}; S.forEach(s => { by[s.id] = s; });
     const p = w.type === 'user' ? String(q.p) : w.p, now = box.now; if (w.type === 'user' && !w.places.includes(p)) stop('PLACE');
     const sidOf = (k, v) => { const g = kind(k); return g === 'emp' ? rest(k) : g === 'att' || g === 'slip' ? rest(k).slice(8) : g === 'leave' || g === 'ot' ? v.s : ''; };
     const att = sid => ym => box.get('att/' + ym + '_' + sid);
@@ -229,7 +230,7 @@ const HRC = (() => {
         if (g === 'ot' && v.st !== 'wait' && (v.d < a || v.d > b)) return; if (g === 'leave' && v.st !== 'wait' && v.to < year) return;
         const o = show(R, w, k, v); if (o) rows.push([k, o]);
       });
-      const out = { rows, set: box.get('set/main') || {}, r: R, months, now };
+      const set = box.get('set/main') || {}, out = { rows, set: R.hr || mine ? set : openSet(set), r: R, months, now };
       if (mine) { const s = by[w.id], g = box.sched(p), ok = {}; Object.keys(g.sched).forEach(d => { if (g.pub[d] && d >= a && g.sched[d][w.id]) ok[d] = { [w.id]: g.sched[d][w.id] }; }); out.sched = ok; out.me = { id: s.id, d: s.d, n: s.n, head: s.head }; out.place = p; }
       return out;
     }
@@ -264,14 +265,14 @@ const HRC = (() => {
     /** The record as it will be stored, or undefined when this person may not make the change. */
     function may(k, cur, next) {
       const g = kind(k), sid = next || cur ? sidOf(k, next || cur) : '', staff = by[sid], same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
-      if (g === 'set') return R.set && isObj(next) ? next : undefined;
-      if (g === 'pay') return R.pay && w.places.includes(rest(k).slice(8)) ? next && Object.assign({}, next, { by: w.id, at: now.s }) : undefined;
+      if (g === 'set') return R.hr && isObj(next) ? next : undefined;
+      if (g === 'pay') return R.hr && w.places.includes(rest(k).slice(8)) ? next && Object.assign({}, next, { by: w.id, at: now.s }) : undefined;
       if (!staff || cur && sidOf(k, cur) !== sid) return undefined;
       if (w.type === 'staff' ? sid !== w.id : !w.places.some(q2 => inPlace(staff, q2))) return undefined;
-      if (g === 'slip') return R.pay ? next : undefined;
-      if (g === 'emp') { if (!R.mgr || !next) return undefined; if (!R.pay && !(same((cur || {}).pay, next.pay) && same((cur || {}).code, next.code))) return undefined; if (!same((cur || {}).code, next.code)) return undefined; delete next.pin; return next; }
+      if (g === 'slip') return R.hr ? next : undefined;
+      if (g === 'emp') return R.hr && next && same((cur || {}).code, next.code) ? next : undefined;
       if (g === 'att') {
-        if (!R.mgr || !next) return undefined; const out = {};
+        if (!R.hr || !next) return undefined; const out = {};
         for (const d of Object.keys(next)) {
           if (!/^\d\d$/.test(d)) return undefined; const was = (cur || {})[d], n = next[d]; if (same(was, n)) { out[d] = was; continue; }
           if (!isObj(n) || !Array.isArray(n.w) || n.w.length > 4 || n.w.some(x => !isObj(x) || x.i && min(x.i) == null || x.o && min(x.o) == null || !x.i && !x.o)) return undefined;
@@ -280,22 +281,23 @@ const HRC = (() => {
         }
         return Object.keys(cur || {}).some(d => !(d in out)) ? undefined : out;
       }
-      /* Leave and overtime: anyone here may ask, a manager decides, and every step is signed by this side. */
+      /* Leave and overtime: people ask for themselves, a manager may hand in leave for someone, HR or the owner decides. Every step is signed by this side. */
       if (!next) return undefined; const ST = ['wait', 'ok', 'no', 'off'], own = w.type === 'staff' ? sid === w.id : !!cur && cur.by === w.id;
       if (!ST.includes(next.st)) return undefined;
       if (g === 'leave' && !(isDay(next.from) && isDay(next.to) && next.from <= next.to && gap(next.from, next.to) < 200 && C.lt.some(x => x.k === next.k) && +next.days >= 0)) return undefined;
       if (g === 'ot' && !(isDay(next.d) && min(next.a) != null && min(next.b) != null && next.a !== next.b)) return undefined;
-      if (!R.mgr) { if (!cur ? next.st !== 'wait' : !(own && cur.st === 'wait' && next.st === 'off' && same(Object.assign({}, cur, { st: 0 }), Object.assign({}, next, { st: 0 })))) return undefined; }
+      if (w.type === 'user' && !R.hr && (g === 'ot' || !R.ask)) return undefined;
+      if (!R.hr) { if (!cur ? next.st !== 'wait' : !(own && cur.st === 'wait' && next.st === 'off' && same(Object.assign({}, cur, { st: 0 }), Object.assign({}, next, { st: 0 })))) return undefined; }
       const o = Object.assign({}, next, { by: cur ? cur.by : w.id, at: cur ? cur.at : now.s, hist: (cur || {}).hist || [] }); if (!cur || cur.st !== next.st) o.hist = o.hist.concat({ a: next.st, by: w.id, at: now.s, n: String(next.note || '').slice(0, 300) }); return o;
     }
 
-    if (q.a === 'code') { if (!R.pay) stop('DENIED'); const s = by[String(q.s)]; if (!inPlace(s, p)) stop('NONE'); const k = 'emp/' + s.id, v = Object.assign({}, box.get(k), { code: box.newCode() }); box.put([[k, v]]); return { rows: [[k, v]] }; }
+    if (q.a === 'code') { if (!R.hr) stop('DENIED'); const s = by[String(q.s)]; if (!inPlace(s, p)) stop('NONE'); const k = 'emp/' + s.id, v = Object.assign({}, box.get(k), { code: box.newCode() }); box.put([[k, v]]); return { rows: [[k, v]] }; }
     if (q.a === 'staff') {
-      if (!R.mgr) stop('DENIED'); const x = q.row || {}, cur = x.id ? by[x.id] : null, t = s => String(s || '').replace(/^[\s=+@-]+/, '').trim().slice(0, 60), n = (x.n || []).slice(0, 3).map(t), place = String(x.place);
+      if (!R.hr) stop('DENIED'); const x = q.row || {}, cur = x.id ? by[x.id] : null, t = s => String(s || '').replace(/^[\s=+@-]+/, '').trim().slice(0, 60), n = (x.n || []).slice(0, 3).map(t), place = String(x.place);
       if (x.id && !cur || !n.some(Boolean)) stop('BAD'); if (cur && !w.places.some(z => inPlace(cur, z))) stop('PLACE'); if (!(place === 'all' ? w.places.length > 1 : w.places.includes(place))) stop('PLACE');
       const id = box.putStaff({ id: cur ? cur.id : '', n: [0, 1, 2].map(i => n[i] || ''), d: String(x.d), place, head: !!x.head, on: !!x.on }); return { id };
     }
     return stop('BAD');
   };
-  return { DEF, two, isDay, min, hhmm, add, gap, range, addM, conf, shift, holiday, leaveType, period, monthOf, day, overtime, sheet, wage, taxOf, leaveDays, served, balance, roster, metres, openAt, punch, rights, inPlace, api, KEY, kind };
+  return { DEF, two, isDay, min, hhmm, add, gap, range, addM, conf, shift, holiday, leaveType, period, monthOf, day, overtime, sheet, wage, taxOf, leaveDays, served, balance, roster, metres, openAt, punch, isHr, inPlace, api, KEY, kind };
 })();

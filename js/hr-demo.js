@@ -10,19 +10,19 @@ function demoRows() {
     if (n === 2) delete e.code;
     for (let i = -61; i <= 0; i++) {
       const d = addD(d0, i), c = (D.sched[d] || {})[s.id], k = 'att/' + d.slice(0, 7) + '_' + s.id, q = rng('at' + p + d + s.id); if (d < start) continue;
-      if (c === 'L') { const t2 = q() < .5 ? 'sick' : q() < .7 ? 'annual' : 'personal'; HDB['leave/dm' + p[0] + s.id + d.replace(/-/g, '').slice(2)] = { s: s.id, k: t2, from: d, to: d, half: 0, days: 1, why: '', st: 'ok', was: {}, by: 'u4', at: addD(d, -2) + ' 09:10', hist: [{ a: 'wait', by: 'u4', at: addD(d, -2) + ' 09:10', n: '' }, { a: 'ok', by: 'u3', at: addD(d, -2) + ' 16:20', n: '' }] }; continue; }
+      if (c === 'L') { const t2 = q() < .5 ? 'sick' : q() < .7 ? 'annual' : 'personal'; HDB['leave/dm' + p[0] + s.id + d.replace(/-/g, '').slice(2)] = { s: s.id, k: t2, from: d, to: d, half: 0, days: 1, why: '', st: 'ok', was: {}, by: 'u3', at: addD(d, -2) + ' 09:10', hist: [{ a: 'wait', by: 'u3', at: addD(d, -2) + ' 09:10', n: '' }, { a: 'ok', by: 'u5', at: addD(d, -2) + ' 16:20', n: '' }] }; continue; }
       const sh = HRC.shift(C, p, s.d, c); if (!sh) continue; const x = q(), inn = sh.a - 12 + Math.round(q() * 12) + (x > .94 ? 15 + Math.round(q() * 30) : 0), extra = q() > .93 ? 60 + Math.round(q() * 90) : 0, out = sh.b + Math.round(q() * 9) + extra, now = -i * 1440 + nowMin(); if (x < .006 && i < -2 || inn > now) continue;
       const w = { i: HRC.hhmm(inn), iv: 'k' }; if (out <= now && !(x > .5 && x < .506)) { w.o = HRC.hhmm(out); w.ov = 'k'; } (HDB[k] = HDB[k] || {})[d.slice(8)] = { w: [w] };
-      if (extra && i < -3 && w.o) HDB['ot/dm' + p[0] + s.id + d.replace(/-/g, '').slice(2)] = { s: s.id, d, a: HRC.hhmm(sh.b), b: HRC.hhmm(sh.b + Math.floor(extra / 30) * 30), why: L(_('งานค้างจากกะ|ວຽກຄ້າງຈາກກະ|Work left from the shift')), st: 'ok', by: 'u4', at: d + ' 15:00', hist: [{ a: 'ok', by: 'u3', at: addD(d, 1) + ' 09:00', n: '' }] };
+      if (extra && i < -3 && w.o) HDB['ot/dm' + p[0] + s.id + d.replace(/-/g, '').slice(2)] = { s: s.id, d, a: HRC.hhmm(sh.b), b: HRC.hhmm(sh.b + Math.floor(extra / 30) * 30), why: L(_('งานค้างจากกะ|ວຽກຄ້າງຈາກກະ|Work left from the shift')), st: 'ok', by: s.id, at: d + ' 15:00', hist: [{ a: 'ok', by: 'u5', at: addD(d, 1) + ' 09:00', n: '' }] };
     }
-  }); const S = STAFF[p], ask = (k, v) => { HDB[k] = { ...v, st: 'wait', by: 'u4', at: d0 + ' 09:05', hist: [{ a: 'wait', by: 'u4', at: d0 + ' 09:05', n: '' }] }; };
+  }); const S = STAFF[p], ask = (k, v) => { const by = v.k ? 'u3' : v.s; HDB[k] = { ...v, st: 'wait', by, at: d0 + ' 09:05', hist: [{ a: 'wait', by, at: d0 + ' 09:05', n: '' }] }; };
   ask('leave/demo' + p[0] + '1', { s: S[4].id, k: 'annual', from: addD(d0, 5), to: addD(d0, 7), half: 0, days: 3, why: L(_('กลับบ้านเยี่ยมครอบครัว|ກັບບ້ານຢາມຄອບຄົວ|Visiting family')) }); ask('ot/demo' + p[0] + '1', { s: S[7].id, d: addD(d0, 1), a: '15:00', b: '18:00', why: L(_('งานเลี้ยง 40 คน|ງານລ້ຽງ 40 ຄົນ|Party for 40')) }); });
   demoSave(); return HDB;
 }
 /** The Google side, played by this browser. */
 async function hrDemo(a, q) {
-  const M = demoRows(), now = nowT(), u = ST.user, w = KIO.on ? { type: 'kiosk', p: KIO.p } : ME.on ? { type: 'staff', id: ME.id, p: ME.p } : { type: 'user', id: u.id, lv: RANK[u.lv], places: RANK[u.lv] >= 3 ? PK : [ST.prop] };
-  await new Promise(r => setTimeout(r, 30)); if (a === 'kiosk') return { t: 'demo' };
+  const M = demoRows(), now = nowT(), u = ST.user, w = KIO.on ? { type: 'kiosk', p: KIO.p } : ME.on ? { type: 'staff', id: ME.id, p: ME.p } : { type: 'user', id: u.id, hr: isHr(), lv: RANK[u.lv], places: both() ? PK : [ST.prop] };
+  await new Promise(r => setTimeout(r, 30)); if (a === 'kiosk') { if (!w.hr) throw { code: 'DENIED' }; return { t: 'demo' }; }
   const box = { all: () => Object.entries(M), get: k => M[k] || null, put: l => { l.forEach(([k, v]) => { if (v == null) delete M[k]; else M[k] = JSON.parse(JSON.stringify(v)); }); demoSave(); }, staff: demoStaff, sched: p => db(p), now, newCode: () => String(10000000 + Math.floor(Math.random() * 89999999)), miss: () => false,
     putStaff: x => { const s = { id: x.id || 's' + uid().slice(-8), d: x.d, n: x.n, head: x.head, on: x.on }, p = x.place, l = STAFFX[p], i = l.findIndex(y => y.id === s.id); if (i >= 0) l[i] = s; else l.push(s); demoPeople(); LS.set('staffx', STAFFX); return s.id; } };
   return JSON.parse(JSON.stringify(HRC.api({ a, ...q }, w, box)));

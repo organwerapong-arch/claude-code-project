@@ -1,0 +1,712 @@
+/* Built by apps-script/build.js. Edit apps-script/src/server.gs and js/ instead of this file. */
+/**
+ * Davoni & Namkhan Workspace: the Google side.
+ * Checks access codes, keeps everything in one Google Sheet and keeps pictures in one Drive folder.
+ *
+ * Run setup() once from the editor. It makes the Sheet and the folder, and prints the Sheet's link in the log.
+ * Functions whose name ends in _ cannot be called from the web page.
+ */
+/* Lists the Sheet starts with. After the first run, only the Sheet counts. */
+const START_DATA = {"dept":[["fo","ฟรอนต์ออฟฟิศ"],["hk","แม่บ้านห้องพัก"],["kit","ครัว"],["fb","คาเฟ่ ห้องอาหาร และบาร์"],["eng","ช่างซ่อมบำรุง"],["sto","คลังสินค้า"],["pub","พื้นที่ส่วนกลางและ รปภ."],["pool","สระว่ายน้ำ"],["gar","สวนและริมน้ำ"],["spa","สปา"],["act","กิจกรรมและเรือ"]],"users":[{"id":"u1","lv":"owner","place":"all","n":["เจ้าของ","ເຈົ້າຂອງ","Owner"]},{"id":"u2","lv":"area","place":"all","n":["ผู้จัดการพื้นที่","ຜູ້ຈັດການເຂດ","Area manager"]},{"id":"u3","lv":"mgr","place":"davoni","n":["ผู้จัดการ Davoni","ຜູ້ຈັດການ Davoni","Davoni manager"]},{"id":"u4","lv":"mgr","place":"namkhan","n":["ผู้จัดการ Namkhan","ຜູ້ຈັດການ Namkhan","Namkhan manager"]},{"id":"u5","lv":"sup","place":"davoni","n":["หัวหน้าแผนก Davoni","ຫົວໜ້າພະແນກ Davoni","Davoni supervisor"]},{"id":"u6","lv":"sup","place":"namkhan","n":["หัวหน้าแผนก Namkhan","ຫົວໜ້າພະແນກ Namkhan","Namkhan supervisor"]},{"id":"u7","lv":"hr","place":"all","n":["ฝ่ายบุคคล","ຝ່າຍບຸກຄະລາກອນ","HR"]}],"staff":[{"id":"d1","d":"fo","place":"davoni","head":true,"n":["หัวหน้าฟรอนต์ออฟฟิศ","ຫົວໜ້າພະແນກຕ້ອນຮັບ","Front office head"]},{"id":"d2","d":"fo","place":"davoni","head":false,"n":["พนักงานต้อนรับ 1","ພະນັກງານຕ້ອນຮັບ 1","Receptionist 1"]},{"id":"d3","d":"fo","place":"davoni","head":false,"n":["พนักงานต้อนรับ 2","ພະນັກງານຕ້ອນຮັບ 2","Receptionist 2"]},{"id":"d4","d":"hk","place":"davoni","head":true,"n":["หัวหน้าแม่บ้านห้องพัก","ຫົວໜ້າແມ່ບ້ານຫ້ອງພັກ","Housekeeping head"]},{"id":"d5","d":"hk","place":"davoni","head":false,"n":["แม่บ้าน 1","ແມ່ບ້ານ 1","Room attendant 1"]},{"id":"d6","d":"hk","place":"davoni","head":false,"n":["แม่บ้าน 2","ແມ່ບ້ານ 2","Room attendant 2"]},{"id":"d7","d":"kit","place":"davoni","head":true,"n":["หัวหน้าครัว","ຫົວໜ້າຄົວ","Kitchen head"]},{"id":"d8","d":"kit","place":"davoni","head":false,"n":["พ่อครัว 1","ພໍ່ຄົວ 1","Cook 1"]},{"id":"d9","d":"fb","place":"davoni","head":true,"n":["หัวหน้าคาเฟ่และบาร์","ຫົວໜ້າຄາເຟ່ ແລະ ບາ","Cafe and bar head"]},{"id":"d10","d":"fb","place":"davoni","head":false,"n":["พนักงานบริการ 1","ພະນັກງານບໍລິການ 1","Service staff 1"]},{"id":"d11","d":"fb","place":"davoni","head":false,"n":["พนักงานบริการ 2","ພະນັກງານບໍລິການ 2","Service staff 2"]},{"id":"d12","d":"eng","place":"davoni","head":true,"n":["หัวหน้าช่างซ่อมบำรุง","ຫົວໜ້າຊ່າງບຳລຸງຮັກສາ","Engineering head"]},{"id":"d13","d":"sto","place":"davoni","head":true,"n":["หัวหน้าคลังสินค้า","ຫົວໜ້າສາງສິນຄ້າ","Store head"]},{"id":"d14","d":"pub","place":"davoni","head":true,"n":["หัวหน้าพื้นที่ส่วนกลางและ รปภ.","ຫົວໜ້າພື້ນທີ່ສ່ວນກາງ ແລະ ຍາມ","Public areas and security head"]},{"id":"n1","d":"fo","place":"namkhan","head":true,"n":["หัวหน้าฟรอนต์ออฟฟิศ","ຫົວໜ້າພະແນກຕ້ອນຮັບ","Front office head"]},{"id":"n2","d":"fo","place":"namkhan","head":false,"n":["พนักงานต้อนรับ 1","ພະນັກງານຕ້ອນຮັບ 1","Receptionist 1"]},{"id":"n3","d":"hk","place":"namkhan","head":true,"n":["หัวหน้าแม่บ้านห้องพัก","ຫົວໜ້າແມ່ບ້ານຫ້ອງພັກ","Housekeeping head"]},{"id":"n4","d":"hk","place":"namkhan","head":false,"n":["แม่บ้าน 1","ແມ່ບ້ານ 1","Room attendant 1"]},{"id":"n5","d":"hk","place":"namkhan","head":false,"n":["แม่บ้าน 2","ແມ່ບ້ານ 2","Room attendant 2"]},{"id":"n6","d":"kit","place":"namkhan","head":true,"n":["หัวหน้าครัว","ຫົວໜ້າຄົວ","Kitchen head"]},{"id":"n7","d":"kit","place":"namkhan","head":false,"n":["พ่อครัว 1","ພໍ່ຄົວ 1","Cook 1"]},{"id":"n8","d":"fb","place":"namkhan","head":true,"n":["หัวหน้าห้องอาหารและบาร์","ຫົວໜ້າຮ້ານອາຫານ ແລະ ບາ","Restaurant and bar head"]},{"id":"n9","d":"fb","place":"namkhan","head":false,"n":["พนักงานบริการ 1","ພະນັກງານບໍລິການ 1","Service staff 1"]},{"id":"n10","d":"pool","place":"namkhan","head":true,"n":["หัวหน้าสระว่ายน้ำ","ຫົວໜ້າສະລອຍນ້ຳ","Pool head"]},{"id":"n11","d":"gar","place":"namkhan","head":true,"n":["หัวหน้าสวนและริมน้ำ","ຫົວໜ້າສວນ ແລະ ແຄມນ້ຳ","Garden and riverside head"]},{"id":"n12","d":"spa","place":"namkhan","head":true,"n":["หัวหน้าสปา","ຫົວໜ້າສະປາ","Spa head"]},{"id":"n13","d":"spa","place":"namkhan","head":false,"n":["พนักงานนวด 1","ພະນັກງານນວດ 1","Therapist 1"]},{"id":"n14","d":"act","place":"namkhan","head":true,"n":["หัวหน้ากิจกรรมและเรือ","ຫົວໜ້າກິດຈະກຳ ແລະ ເຮືອ","Activities and boats head"]},{"id":"n15","d":"eng","place":"namkhan","head":true,"n":["หัวหน้าช่างซ่อมบำรุง","ຫົວໜ້າຊ່າງບຳລຸງຮັກສາ","Engineering head"]},{"id":"n16","d":"sto","place":"namkhan","head":true,"n":["หัวหน้าคลังสินค้า","ຫົວໜ້າສາງສິນຄ້າ","Store head"]},{"id":"n17","d":"pub","place":"namkhan","head":true,"n":["หัวหน้าพื้นที่ส่วนกลางและ รปภ.","ຫົວໜ້າພື້ນທີ່ສ່ວນກາງ ແລະ ຍາມ","Public areas and security head"]}],"stock":[{"k":"eggs","u":["แผง","ແຜງ","tray"],"min":6,"par":14,"price":48000,"d":"kit","sup":["ตลาดเช้า","ຕະຫຼາດເຊົ້າ","Morning market"],"n":["ไข่ไก่","ໄຂ່ໄກ່","Eggs"]},{"k":"rice","u":["กก.","ກິໂລ","kg"],"min":20,"par":60,"price":16000,"d":"kit","sup":["ตลาดเช้า","ຕະຫຼາດເຊົ້າ","Morning market"],"n":["ข้าวสาร","ເຂົ້າສານ","Rice"]},{"k":"chick","u":["กก.","ກິໂລ","kg"],"min":8,"par":20,"price":52000,"d":"kit","sup":["ตลาดเช้า","ຕະຫຼາດເຊົ້າ","Morning market"],"n":["เนื้อไก่","ຊີ້ນໄກ່","Chicken"]},{"k":"oil","u":["ลิตร","ລິດ","litre"],"min":10,"par":30,"price":34000,"d":"kit","sup":["ตลาดเช้า","ຕະຫຼາດເຊົ້າ","Morning market"],"n":["น้ำมันพืช","ນ້ຳມັນພືດ","Cooking oil"]},{"k":"coffee","u":["กก.","ກິໂລ","kg"],"min":4,"par":12,"price":230000,"d":"fb","sup":["โรงคั่วกาแฟ","ໂຮງຂົ້ວກາເຟ","Coffee roaster"],"n":["เมล็ดกาแฟ","ເມັດກາເຟ","Coffee beans"]},{"k":"milk","u":["ลิตร","ລິດ","litre"],"min":12,"par":36,"price":27000,"d":"fb","sup":["ผู้ส่งเครื่องดื่ม","ຜູ້ສົ່ງເຄື່ອງດື່ມ","Drinks supplier"],"n":["นมสด","ນົມສົດ","Fresh milk"]},{"k":"beer","u":["ลัง","ແກັດ","crate"],"min":5,"par":15,"price":190000,"d":"fb","sup":["ผู้ส่งเครื่องดื่ม","ຜູ້ສົ່ງເຄື່ອງດື່ມ","Drinks supplier"],"n":["เบียร์","ເບຍ","Beer"]},{"k":"water","u":["แพ็ก","ແພັກ","pack"],"min":20,"par":60,"price":18000,"d":"hk","sup":["ผู้ส่งเครื่องดื่ม","ຜູ້ສົ່ງເຄື່ອງດື່ມ","Drinks supplier"],"n":["น้ำดื่มขวด","ນ້ຳດື່ມຂວດ","Bottled water"]},{"k":"soap","u":["ชิ้น","ອັນ","piece"],"min":80,"par":250,"price":3500,"d":"hk","sup":["ผู้ส่งของใช้โรงแรม","ຜູ້ສົ່ງເຄື່ອງໃຊ້ໂຮງແຮມ","Hotel supplies"],"n":["สบู่ก้อน","ສະບູກ້ອນ","Soap bars"]},{"k":"shamp","u":["ขวด","ຂວດ","bottle"],"min":60,"par":200,"price":5000,"d":"hk","sup":["ผู้ส่งของใช้โรงแรม","ຜູ້ສົ່ງເຄື່ອງໃຊ້ໂຮງແຮມ","Hotel supplies"],"n":["แชมพู","ແຊມພູ","Shampoo"]},{"k":"paper","u":["ม้วน","ມ້ວນ","roll"],"min":48,"par":144,"price":4500,"d":"hk","sup":["ผู้ส่งของใช้โรงแรม","ຜູ້ສົ່ງເຄື່ອງໃຊ້ໂຮງແຮມ","Hotel supplies"],"n":["กระดาษชำระ","ເຈ້ຍອະນາໄມ","Toilet paper"]},{"k":"towel","u":["ผืน","ຜືນ","piece"],"min":40,"par":90,"price":65000,"d":"hk","sup":["ผู้ส่งของใช้โรงแรม","ຜູ້ສົ່ງເຄື່ອງໃຊ້ໂຮງແຮມ","Hotel supplies"],"n":["ผ้าเช็ดตัว","ຜ້າເຊັດໂຕ","Bath towels"]},{"k":"bulb","u":["หลอด","ດອກ","piece"],"min":10,"par":30,"price":25000,"d":"eng","sup":["ร้านอุปกรณ์","ຮ້ານອຸປະກອນ","Hardware shop"],"n":["หลอดไฟ LED","ດອກໄຟ LED","LED bulbs"]},{"k":"chlor","u":["กก.","ກິໂລ","kg"],"min":10,"par":25,"price":42000,"d":"pool","sup":["ร้านอุปกรณ์","ຮ້ານອຸປະກອນ","Hardware shop"],"n":["คลอรีนผง","ຄລໍຣີນຜົງ","Pool chlorine"],"only":"namkhan"},{"k":"moil","u":["ขวด","ຂວດ","bottle"],"min":6,"par":18,"price":95000,"d":"spa","sup":["ผู้ส่งของใช้โรงแรม","ຜູ້ສົ່ງເຄື່ອງໃຊ້ໂຮງແຮມ","Hotel supplies"],"n":["น้ำมันนวด","ນ້ຳມັນນວດ","Massage oil"],"only":"namkhan"},{"k":"fuel","u":["ลิตร","ລິດ","litre"],"min":40,"par":120,"price":29000,"d":"act","sup":["ปั๊มน้ำมัน","ປ້ຳນ້ຳມັນ","Fuel station"],"n":["น้ำมันเรือ","ນ້ຳມັນເຮືອ","Boat fuel"],"only":"namkhan"}],"rooms":[["davoni","201"],["davoni","202"],["davoni","203"],["davoni","204"],["davoni","205"],["davoni","206"],["davoni","301"],["davoni","302"],["davoni","303"],["davoni","304"],["davoni","305"],["davoni","306"],["davoni","401"],["davoni","402"],["davoni","403"],["davoni","404"],["davoni","501"],["davoni","502"],["namkhan","R1"],["namkhan","R2"],["namkhan","R3"],["namkhan","R4"],["namkhan","R5"],["namkhan","R6"],["namkhan","G1"],["namkhan","G2"],["namkhan","G3"],["namkhan","G4"],["namkhan","V1"],["namkhan","V2"],["namkhan","V3"],["namkhan","V4"]],"forms":{"fo_am":"เปิดกะเช้าฟรอนต์","fo_na":"ปิดยอดกลางคืน","hk_cart":"เตรียมรถเข็นและผ้า","hk_rooms":"สถานะห้องพัก","kit_open":"เปิดครัวและอาหารเช้า","kit_am":"อุณหภูมิตู้แช่ครัว เช้า","kit_oil":"ตรวจน้ำมันทอด","kit_pm":"อุณหภูมิตู้แช่ครัว เย็น","kit_close":"หน้าที่ปิดครัว","fb_open":"เปิดห้องบริการและเคาน์เตอร์","fb_temp":"อุณหภูมิตู้เย็นบาร์","fb_close":"หน้าที่ปิดบาร์","eng_am":"ค่าระบบน้ำและไฟ","eng_safe":"ความปลอดภัยอาคาร","sto_count":"นับสต็อกประจำวัน","pub_wc":"ตรวจห้องน้ำส่วนกลางตามรอบ","pub_night":"เดินตรวจรักษาความปลอดภัย","pool_am":"คุณภาพน้ำสระ เช้า","pool_pm":"คุณภาพน้ำสระ บ่าย","pool_safe":"ความปลอดภัยสระ","gar_am":"สวนและทางเดินริมน้ำ","spa_open":"เปิดสปา","act_boat":"เรือและคายักก่อนออก"},"readme":["Davoni & Namkhan Workspace: ข้อมูลของแอป","ชีตนี้มีรหัสเข้าใช้ของทุกคน อย่าแชร์ให้พนักงาน","แท็บ \"ผู้ใช้\": คนที่เข้าแอปได้ เปลี่ยนรหัสได้ที่คอลัมน์แรก (อย่างน้อย 6 ตัว ห้ามซ้ำ) คนออกให้เปลี่ยนสถานะเป็น \"ไม่ใช้\"","แท็บ \"พนักงาน\": รายชื่อที่ให้เลือกในแบบตรวจและตารางกะ ตอนนี้เป็นชื่อตำแหน่ง ให้พิมพ์ชื่อจริงทับ คนออกให้เปลี่ยนสถานะเป็น \"ไม่ใช้\" อย่าลบแถว","แท็บ \"สต๊อก\": รายการของ ขั้นต่ำ และราคา ตอนนี้เป็นตัวอย่าง ให้แก้เป็นของจริง ยอดคงเหลือเริ่มนับจากแบบตรวจนับสต๊อกในแอป","แท็บ \"ห้องพัก\": เลขห้องของแต่ละแห่ง","เพิ่มแถวใหม่ได้ต่อท้าย เว้นช่อง id ไว้ แอปจะใส่ให้เอง แก้แล้วให้เปิดหน้าแอปใหม่หนึ่งครั้ง","แท็บ \"davoni\" และ \"namkhan\": ข้อมูลที่แอปบันทึก ดูและกรองได้ แต่ห้ามแก้หรือลบ"]};
+const TZ = 'Asia/Vientiane';
+const APP_NAME = 'Davoni & Namkhan Workspace';
+const SIGN_IN_HOURS = 16;
+const PLACES = ['davoni', 'namkhan'];
+const RANKS = { sup: 1, hr: 1, mgr: 2, area: 3, owner: 4 };   /* HR stands beside the ladder: what it may do is asked with HRC.isHr() */
+
+/* Choices shown in the Sheet, and what the app calls them. */
+const PICK = {
+  lv: [['owner', 'เจ้าของ'], ['hr', 'ฝ่ายบุคคล (HR)'], ['area', 'ผู้จัดการพื้นที่'], ['mgr', 'ผู้จัดการ'], ['sup', 'หัวหน้าแผนก']],
+  place: [['all', 'ทั้งสองแห่ง'], ['davoni', 'Davoni Hotel'], ['namkhan', 'Namkhan Rivora']],
+  dept: START_DATA.dept,
+  on: [['1', 'ใช้'], ['0', 'ไม่ใช้']],
+  head: [['1', 'ใช่'], ['0', 'ไม่ใช่']],
+};
+const TABS = {
+  users: { name: 'ผู้ใช้', cols: ['code', 'th', 'lo', 'en', 'lv', 'place', 'on', 'id'], head: ['รหัสเข้าใช้', 'ชื่อไทย', 'ชื่อลาว', 'ชื่ออังกฤษ', 'ระดับ', 'สถานที่', 'สถานะ', 'id (ห้ามแก้)'] },
+  staff: { name: 'พนักงาน', cols: ['th', 'lo', 'en', 'dept', 'place', 'head', 'on', 'id'], head: ['ชื่อไทย', 'ชื่อลาว', 'ชื่ออังกฤษ', 'แผนก', 'สถานที่', 'หัวหน้าแผนก', 'สถานะ', 'id (ห้ามแก้)'] },
+  stock: { name: 'สต๊อก', cols: ['th', 'lo', 'en', 'unit', 'min', 'par', 'price', 'dept', 'sup', 'place', 'on', 'id'], head: ['ชื่อไทย', 'ชื่อลาว', 'ชื่ออังกฤษ', 'หน่วย (ไทย|ลาว|อังกฤษ)', 'ขั้นต่ำ', 'เต็มคลัง', 'ราคา (กีบ)', 'แผนก', 'ผู้ขาย (ไทย|ลาว|อังกฤษ)', 'สถานที่', 'สถานะ', 'id (ห้ามแก้)'] },
+  rooms: { name: 'ห้องพัก', cols: ['room', 'place', 'on'], head: ['เลขห้อง', 'สถานที่', 'สถานะ'] },
+};
+const DATA_HEAD = ['key', 'rev', 'ข้อมูล (ห้ามแก้)', 'วันที่', 'ประเภท', 'ผู้บันทึก', 'สถานะ', 'แก้ไขล่าสุด', 'แก้ไขโดย', 'ลบแล้ว'];
+const KIND_TH = { subs: 'แบบตรวจ', alerts: 'ค่าผิดปกติ', repairs: 'แจ้งซ่อม', hand: 'ส่งต่อกะ', notices: 'ประกาศ', audits: 'ประเมิน SOP', reqs: 'เบิกของ', fb: 'แจ้งปัญหาแอป', log: 'การใช้งาน', stock: 'ยอดสต๊อก', ordered: 'สั่งซื้อแล้ว', sched: 'ตารางกะ', pub: 'อนุมัติตารางกะ', appr: 'ขออนุมัติตารางกะ', docs: 'ตั้งค่าเอกสาร', rev: 'ตรวจห้องน้ำแล้ว',
+  set: 'ตั้งค่าบุคคล', emp: 'แฟ้มพนักงาน', att: 'เวลาเข้าออก', leave: 'การลา', ot: 'โอที', slip: 'เงินเดือน', pay: 'ปิดยอดเดือน' };
+/* How many days of each kind the page loads (45 when not listed). Older rows stay in the Sheet. */
+const LOAD_DAYS = { audits: 200, fb: 200, repairs: 200, alerts: 60, sched: 200, pub: 200, appr: 200 };
+const KEY_OK = /^(?:(?:subs|alerts|repairs|hand|notices|audits|reqs|fb|log)\/[a-z0-9]{6,24}|(?:stock|ordered|docs)\/[a-z0-9_]{1,30}|(?:sched|pub|rev|appr)\/\d{4}-\d\d-\d\d)$/;
+const LEVEL_TO_WRITE = { notices: 2, sched: 2, pub: 2, appr: 2, rev: 2, docs: 4 }, HR_WRITES = ['sched', 'pub', 'appr', 'fb', 'log'];
+const STAFF_DAYS = 60, KIOSK_DAYS = 365;   /* how long a person's own phone, and the house clock device, stay signed in */
+
+/* ================= the page ================= */
+function doGet() {
+  if (!props_().getProperty('SHEET_ID')) setup(); else if (conf_('ROLES') !== '2') { try { addHr_(); } catch (e) { console.error(e); } }
+  return HtmlService.createHtmlOutput(page_()).setTitle(APP_NAME).addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/* ================= first run ================= */
+/** Makes the Sheet, the picture folder and the first access codes. Running it again changes nothing. */
+function setup() {
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const P = props_(); let id = P.getProperty('SHEET_ID');
+    if (!id) {
+      const had = P.getProperty('APP_DIR'), dir = had ? DriveApp.getFolderById(had) : DriveApp.createFolder(APP_NAME), pics = dir.createFolder('รูปถ่าย'), ss = SpreadsheetApp.create(APP_NAME + ' (ข้อมูล)');
+      id = ss.getId(); DriveApp.getFileById(id).moveTo(dir); ss.setSpreadsheetTimeZone(TZ);
+      const ids = build_(ss);
+      P.setProperties({ TABS: JSON.stringify(ids), PHOTO_DIR: pics.getId(), SECRET: Utilities.getUuid() + Utilities.getUuid(), ROLES: '2', START: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') });
+      SpreadsheetApp.flush(); P.setProperty('SHEET_ID', id);
+    }
+    console.log('เสร็จแล้ว รหัสเข้าใช้อยู่ในแท็บ "' + TABS.users.name + '" ของชีตนี้: https://docs.google.com/spreadsheets/d/' + id + '/edit');
+  } finally { lock.releaseLock(); }
+}
+/** Gives a Sheet from before the HR level that choice, and one HR person with a new code. */
+function addHr_() {
+  const lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try {
+    const P = props_(); if (P.getProperty('ROLES') !== '2') {
+      const T = TABS.users, sh = tab_('users'), n = T.cols.length, list = table_('users'), last = sh.getLastRow(), lv = T.cols.indexOf('lv') + 1; if (last >= sh.getMaxRows()) sh.insertRowsAfter(last, 50);
+      sh.getRange(2, lv, sh.getMaxRows() - 1, 1).setDataValidation(pickRule_('lv'));
+      if (!list.some(u => u.lv === 'hr')) { let code; do { code = String(100000 + parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 900000); } while (list.some(u => u.code === code)); const r = { code, th: 'ฝ่ายบุคคล', lo: 'ຝ່າຍບຸກຄະລາກອນ', en: 'HR', lv: label_('lv', 'hr'), place: label_('place', 'all'), on: label_('on', '1'), id: 'u' + Utilities.getUuid().replace(/-/g, '').slice(0, 9) }; sh.getRange(last + 1, 1, 1, n).setValues([T.cols.map(c => r[c])]); }
+      SpreadsheetApp.flush(); P.setProperty('ROLES', '2');
+    }
+    const c = CacheService.getScriptCache(); c.remove('conf'); c.remove('users'); CONF_ = null;
+  } finally { lock.releaseLock(); }
+}
+const pickRule_ = c => SpreadsheetApp.newDataValidation().requireValueInList(PICK[c].map(x => x[1]), true).setAllowInvalid(false).build();
+function build_(ss) {
+  const S = START_DATA, ids = {}, used = {};
+  const newCode = () => { let c; do { c = String(100000 + parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 900000); } while (used[c]); used[c] = 1; return c; };
+  const rowsFor = {
+    users: S.users.map(u => ({ code: newCode(), th: u.n[0], lo: u.n[1], en: u.n[2], lv: u.lv, place: u.place, on: '1', id: u.id })),
+    staff: S.staff.map(s => ({ th: s.n[0], lo: s.n[1], en: s.n[2], dept: s.d, place: s.place, head: s.head ? '1' : '0', on: '1', id: s.id })),
+    stock: S.stock.map(s => ({ th: s.n[0], lo: s.n[1], en: s.n[2], unit: s.u.join('|'), min: s.min, par: s.par, price: s.price, dept: s.d, sup: s.sup.join('|'), place: s.only || 'all', on: '1', id: s.k })),
+    rooms: S.rooms.map(r => ({ room: r[1], place: r[0], on: '1' })),
+  };
+  const first = ss.getSheets()[0]; first.setName('อ่านก่อน');
+  first.getRange(1, 1, S.readme.length, 1).setValues(S.readme.map(x => [x])).setWrap(true); first.setColumnWidth(1, 720); first.getRange(1, 1).setFontWeight('bold').setFontSize(14);
+  Object.keys(TABS).forEach(k => {
+    const T = TABS[k], sh = ss.insertSheet(T.name), n = T.cols.length, R = rowsFor[k], max = sh.getMaxRows();
+    sh.getRange(1, 1, max, n).setNumberFormat('@');
+    ['min', 'par', 'price'].forEach(c => { const i = T.cols.indexOf(c); if (i >= 0) sh.getRange(2, i + 1, max - 1, 1).setNumberFormat('General'); });
+    sh.getRange(1, 1, 1, n).setValues([T.head]).setFontWeight('bold').setBackground('#EFE7D6'); sh.setFrozenRows(1);
+    sh.getRange(2, 1, R.length, n).setValues(R.map(r => T.cols.map(c => PICK[c] ? label_(c, r[c]) : r[c])));
+    T.cols.forEach((c, i) => { if (PICK[c]) sh.getRange(2, i + 1, max - 1, 1).setDataValidation(pickRule_(c)); });
+    if (k === 'users') sh.getRange(2, 1, max - 1, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireFormulaSatisfied('=AND(LEN(A2)>=6,COUNTIF(A$2:A,A2)=1)').setAllowInvalid(false).setHelpText('รหัสต้องยาวอย่างน้อย 6 ตัว และห้ามซ้ำกับคนอื่น').build());
+    ids[k] = sh.getSheetId();
+  });
+  PLACES.forEach(p => { ids[p] = dataTab_(ss, p).getSheetId(); });
+  return ids;
+}
+function dataTab_(ss, name) {
+  const sh = ss.insertSheet(name), n = DATA_HEAD.length;
+  sh.getRange(1, 1, sh.getMaxRows(), n).setNumberFormat('@').setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  sh.getRange(1, 1, 1, n).setValues([DATA_HEAD]).setFontWeight('bold').setBackground('#E3E8EF'); sh.setFrozenRows(1);
+  sh.protect().setDescription('แอปเขียนเอง ห้ามแก้ไข').setWarningOnly(true);
+  return sh;
+}
+
+/* ================= called by the page: text in, text out ================= */
+function apiLogin(text) { return answer_(text, q => {
+  const cache = CacheService.getScriptCache(), dev = 'f_' + String(q.dev || '').replace(/[^a-z0-9]/gi, '').slice(0, 40), mine = Number(cache.get(dev)) || 0, all = Number(cache.get('f_all')) || 0;
+  if (mine >= 6 || all >= 60) return { err: 'LOCKED' };
+  const code = String(q.code || '').trim(), u = code.length >= 6 ? users_().filter(x => x.on && x.code === code) : [];
+  const me = !u.length && /^\d{8}$/.test(code) ? hrSignIn_(code) : null; if (me) { cache.remove(dev); return me; }
+  if (u.length !== 1) { cache.put(dev, String(mine + 1), 900); cache.put('f_all', String(all + 1), 1800); return { err: 'CODE' }; }
+  if (!places_(u[0]).includes(q.p)) return { err: 'PLACE' };
+  cache.remove(dev);
+  return Object.assign({ t: token_(u[0]) }, load_(u[0]));
+}); }
+function apiLoad(text) { return answer_(text, q => load_(who_(q.t))); }
+function apiSync(text) { return answer_(text, q => {
+  const u = who_(q.t), p = String(q.p); if (!places_(u).includes(p)) return { err: 'PLACE' };
+  const b = q.b && Array.isArray(q.b.ops) && q.b.ops.length ? q.b : null, bad = b ? write_(u, p, b) : [];
+  const rev = rev_(p), mine = b ? b.ops.map(o => String(o && o[0])) : [];
+  return { rev, rows: rev > q.since || mine.length ? changed_(p, Number(q.since) || 0, mine) : [], bad };
+}); }
+/** One picture, only from the app's own folder. */
+function apiPhoto(text) { return answer_(text, q => {
+  who_(q.t); const id = String(q.id); if (!/^[A-Za-z0-9_-]{10,80}$/.test(id)) return { err: 'NONE' };
+  const f = DriveApp.getFileById(id), up = f.getParents(), dir = conf_('PHOTO_DIR'); let ours = false;
+  while (up.hasNext()) if (up.next().getId() === dir) ours = true;
+  if (!ours) return { err: 'NONE' };
+  const blob = f.getBlob(), type = blob.getContentType(); if (!/^image\/(jpeg|png|webp)$/.test(type)) return { err: 'NONE' };
+  return { url: 'data:' + type + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
+}); }
+
+function answer_(text, f) {
+  try { return JSON.stringify(f(JSON.parse(text))); }
+  catch (e) { if (e && e.code) return JSON.stringify({ err: e.code, more: e.more }); console.error(e && e.stack || e); return JSON.stringify({ err: 'FAIL' }); }
+}
+const stop_ = code => { const e = new Error(code); e.code = code; throw e; };
+
+/* ================= who is asking ================= */
+const props_ = () => PropertiesService.getScriptProperties();
+/** One setting made by setup(). Kept in the cache, because Google limits how often a free account may read settings in a day. */
+let CONF_ = null;
+function conf_(k) {
+  if (!CONF_) { const c = CacheService.getScriptCache(), had = c.get('conf'); if (had) CONF_ = JSON.parse(had); else { const P = props_(), o = {}; ['SHEET_ID', 'TABS', 'PHOTO_DIR', 'SECRET', 'START', 'ROLES'].forEach(x => { o[x] = P.getProperty(x); }); CONF_ = o; if (o.SHEET_ID) c.put('conf', JSON.stringify(o), 21600); } }
+  return CONF_[k];
+}
+const sign_ = (u, exp) => Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(u.id + '|' + exp + '|' + u.code, conf_('SECRET'), Utilities.Charset.UTF_8));
+const token_ = u => { const exp = Date.now() + SIGN_IN_HOURS * 36e5; return u.id + '.' + exp + '.' + sign_(u, exp); };
+/** The person behind a sign-in. Changing their code, or switching them off in the Sheet, ends it. */
+function who_(t) {
+  const [id, exp, sig] = String(t || '').split('.'), u = users_().find(x => x.id === id && x.on);
+  if (!u || !(Number(exp) > Date.now()) || sig !== sign_(u, exp)) stop_('AUTH');
+  return u;
+}
+const places_ = u => u.place === 'all' || RANKS[u.lv] >= RANKS.area ? PLACES : [u.place];
+/** People who may sign in. Kept for a minute so that busy moments do not reread the Sheet. */
+function users_() {
+  const cache = CacheService.getScriptCache(), had = cache.get('users'); if (had) return JSON.parse(had);
+  const U = table_('users').filter(u => u.lv && u.place).map(u => ({ id: u.id, code: u.code, lv: u.lv, place: u.place, on: u.on !== '0', n: names_(u) }));
+  cache.put('users', JSON.stringify(U), 60); return U;
+}
+
+/* ================= lists kept by hand in the Sheet ================= */
+const book_ = () => SpreadsheetApp.openById(conf_('SHEET_ID'));
+/** Tabs are found by their number, so renaming one does no harm. */
+function tab_(k, ss) { const id = JSON.parse(conf_('TABS'))[k], sh = (ss || book_()).getSheets().find(s => s.getSheetId() === id); if (!sh) throw new Error('Tab missing: ' + k); return sh; }
+const label_ = (c, v) => (PICK[c].find(x => x[0] === v) || ['', ''])[1];
+const choice_ = (c, s) => (PICK[c].find(x => x[1] === s || x[0] === s) || [''])[0];
+const names_ = r => { const any = r.th || r.lo || r.en; return [r.th || any, r.lo || any, r.en || any]; };
+const three_ = s => { const a = String(s).split('|').map(x => x.trim()); return [a[0], a[1] || a[0], a[2] || a[0]]; };
+const number_ = s => Number(String(s).replace(/[,\s]/g, '')) || 0;
+/** Rows of a list tab. Rows typed without an id are given one. */
+function table_(k) {
+  const T = TABS[k], sh = tab_(k), last = sh.getLastRow(); if (last < 2) return [];
+  const idCol = T.cols.indexOf('id'), R = sh.getRange(2, 1, last - 1, T.cols.length).getDisplayValues(), out = [];
+  R.forEach((v, i) => {
+    const r = {}; T.cols.forEach((c, n) => { const s = String(v[n]).trim(); r[c] = PICK[c] ? choice_(c, s) : s; });
+    if (!(r.th || r.lo || r.en || r.room)) return;
+    if (idCol >= 0 && !/^[a-z0-9_]{1,30}$/.test(r.id)) { r.id = k[0] + Utilities.getUuid().replace(/-/g, '').slice(0, 9); sh.getRange(i + 2, idCol + 1).setValue(r.id); }
+    out.push(r);
+  });
+  return out;
+}
+function config_() {
+  return {
+    users: users_().map(u => ({ id: u.id, lv: u.lv, n: u.n })),
+    staff: table_('staff').filter(s => s.dept).map(s => ({ id: s.id, d: s.dept, place: s.place || 'all', n: names_(s), head: s.head === '1', on: s.on !== '0' })),
+    stock: table_('stock').map(s => ({ k: s.id, n: names_(s), u: three_(s.unit), min: number_(s.min), par: number_(s.par), price: number_(s.price), d: s.dept, sup: three_(s.sup), place: s.place || 'all', on: s.on !== '0' })),
+    rooms: table_('rooms').filter(r => r.on !== '0').map(r => [r.place || 'all', r.room]),
+  };
+}
+
+/* ================= saved records ================= */
+const day_ = back => Utilities.formatDate(new Date(Date.now() - (back || 0) * 864e5), TZ, 'yyyy-MM-dd');
+const rev_ = p => { const c = CacheService.getScriptCache(), had = c.get('rev_' + p); if (had) return Number(had); const n = Number(props_().getProperty('rev_' + p)) || 0; c.put('rev_' + p, String(n), 21600); return n; };
+const kindOf_ = key => key.slice(0, key.indexOf('/'));
+function load_(u) {
+  const ss = book_(), data = {};
+  places_(u).forEach(p => {
+    const rev = rev_(p), sh = tab_(p, ss), last = sh.getLastRow(), rows = last < 2 ? [] : sh.getRange(2, 1, last - 1, DATA_HEAD.length).getValues(), cuts = {};
+    data[p] = { rev, rows: rows.filter(r => { if (r[9] || r[2] === '') return false; const k = kindOf_(String(r[0])), d = String(r[3]); return !d || r[6] === 'open' || d >= (cuts[k] = cuts[k] || day_(LOAD_DAYS[k] || 45)); }).map(r => [String(r[0]), String(r[2])]) };
+    if (rows.length > 6000) { try { archive_(p); } catch (e) { console.error(e); } }
+  });
+  return { user: { id: u.id, lv: u.lv }, cfg: config_(), start: conf_('START'), now: Date.now(), data };
+}
+/** Rows changed after `since`, plus the current state of the ones just sent, refused or not. */
+function changed_(p, since, also) {
+  const sh = tab_(p), last = sh.getLastRow(); if (last < 2) return also.map(k => [k, null]);
+  const kr = sh.getRange(2, 1, last - 1, 2).getValues(), want = [], seen = {};
+  kr.forEach((r, i) => { if (Number(r[1]) > since || also.includes(String(r[0]))) want.push(i); });
+  const out = [];
+  if (want.length) { const a = want[0], b = want[want.length - 1], R = sh.getRange(a + 2, 1, b - a + 1, DATA_HEAD.length).getValues(); want.forEach(i => { const r = R[i - a]; seen[r[0]] = 1; out.push([String(r[0]), r[9] || r[2] === '' ? null : String(r[2])]); }); }
+  also.forEach(k => { if (!seen[k]) out.push([k, null]); });
+  return out;
+}
+
+/** Whether this person may make this change. `next` is the record after it. */
+function allowed_(u, kind, cur, op, next, key, look) {
+  const lv = RANKS[u.lv], hr = HRC.isHr(u.lv); if (u.lv === 'hr' ? !HR_WRITES.includes(kind) : lv < (LEVEL_TO_WRITE[kind] || 1)) return false;
+  /* A manager plans ahead and asks; HR or the owner approves. Changing an approved day takes its approval away first. */
+  if (kind === 'sched' && !hr) return !!next && key.slice(6) >= day_(0) && !look('pub/' + key.slice(6));
+  if (kind === 'pub' && !hr) return !next && key.slice(4) > day_(0);
+  if (kind === 'appr') { if (!next || !hr && next.st !== 'sent' && next.st !== 'open') return false; if (next.st === 'ok') next.ok = u.id; return true; }
+  if (kind === 'log') return !cur && !!next;
+  if (kind === 'subs' && lv < 2) return String((next || cur).d) >= day_(3);
+  if (kind === 'fb') return !!next && (!cur || cur.st === next.st || lv >= 3);
+  if (kind === 'audits') {
+    if (!next) return false;
+    const need = { submitted: 1, returned: 2, approved: 2, hq: 3 }[next.st]; if (!need || lv < need) return false;
+    return !cur || lv >= 2 || cur.st === 'returned';
+  }
+  return true;
+}
+/** Applies one batch and returns the keys that were refused. The same batch sent twice counts once. */
+function write_(u, p, b) {
+  const cache = CacheService.getScriptCache(), mark = 'b_' + String(b.id).replace(/[^a-z0-9]/gi, '').slice(0, 40), bad = [];
+  const ops = b.ops.slice(0, 400).filter(o => { const ok = Array.isArray(o) && KEY_OK.test(o[0]) && o[1] && typeof o[1] === 'object'; if (!ok && Array.isArray(o)) bad.push(String(o[0])); return ok; });
+  if (cache.get(mark)) return [];
+  const pics = {}; ops.forEach(o => { o[1] = savePictures_(o[1], p, pics); });
+  const lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try {
+    if (cache.get(mark)) return [];
+    const sh = tab_(p), last = sh.getLastRow(), at = {}, rev = (Number(props_().getProperty('rev_' + p)) || 0) + 1, stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'), fresh = [];
+    if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach((r, i) => { at[r[0]] = i + 2; });
+    const look = k => { const row = at[k], o = row > 0 ? sh.getRange(row, 1, 1, DATA_HEAD.length).getValues()[0] : row ? fresh[-row - 1] : null; return o && !o[9] && o[2] !== '' ? parse_(o[2]) : null; };
+    ops.slice().sort((a, b) => /^pub/.test(b[0]) - /^pub/.test(a[0])).forEach(([key, op]) => {
+      const kind = kindOf_(key), row = at[key], old = row > 0 ? sh.getRange(row, 1, 1, DATA_HEAD.length).getValues()[0] : row ? fresh[-row - 1] : null, cur = old && !old[9] && old[2] !== '' ? parse_(old[2]) : null;
+      if (cur == null && !('v' in op || 'n' in op)) { if (!op.x) bad.push(key); return; }
+      if (op.p && 'by' in op.p) op.p.by = u.id;
+      const next = applyOp(cur, op);
+      if (cur == null && isObj(next)) { if (kind === 'log') next.u = u.id; else if ('by' in next) next.by = u.id; }
+      const fine = allowed_(u, kind, cur, op, next, key, look), text = next == null ? '' : JSON.stringify(next);
+      if (text.length > 45000 || !fine) { bad.push(key); return; }
+      const val = next == null ? cur : next, line = [key, String(rev), next == null ? String(old[2]) : text, dateOf_(key, val), KIND_TH[kind] + (kind === 'subs' && START_DATA.forms[val.f] ? ': ' + START_DATA.forms[val.f] : ''), word_(isObj(val) && (val.by || val.u)), word_(isObj(val) && val.st), stamp, u.id, next == null ? '1' : ''];
+      if (row > 0) sh.getRange(row, 1, 1, line.length).setValues([line]); else if (row) fresh[-row - 1] = line; else { fresh.push(line); at[key] = -fresh.length; }
+    });
+    if (fresh.length) { const max = sh.getMaxRows(); if (last + fresh.length > max) sh.insertRowsAfter(max, Math.max(500, fresh.length)); sh.getRange(last + 1, 1, fresh.length, DATA_HEAD.length).setValues(fresh); }
+    SpreadsheetApp.flush();
+    props_().setProperty('rev_' + p, String(rev)); cache.put('rev_' + p, String(rev), 21600); cache.put(mark, '1', 21600);
+  } finally { lock.releaseLock(); }
+  return bad;
+}
+const parse_ = s => { try { return JSON.parse(String(s)); } catch (e) { return null; } };
+const word_ = s => /^[a-z0-9_]{1,30}$/.test(s) ? s : '';
+const dateOf_ = (key, v) => { const m = /\/(\d{4}-\d\d-\d\d)$/.exec(key), h = /^(?:att|slip|pay)\/(\d{4}-\d\d)_/.exec(key); if (m) return m[1]; if (h) return h[1] + '-01'; if (key.startsWith('leave/')) return String(v.from); if (/^(emp|set)\//.test(key)) return ''; const s = isObj(v) ? String(v.d || '') : '', d = /^\d{4}-\d\d-\d\d/; return d.test(s) ? s.slice(0, 10) : isObj(v) && d.test(String(v.at || v.to || '')) ? String(v.at || v.to).slice(0, 10) : ''; };
+/** Moves pictures out of a record into the Drive folder and leaves "drive:<id>" in their place. */
+function savePictures_(x, p, done) {
+  if (typeof x === 'string') {
+    if (!x.startsWith('data:')) return x;
+    if (done[x]) return done[x];
+    const m = /^data:(image\/(jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(x); if (!m || x.length > 3e6) return '';
+    const f = DriveApp.getFolderById(conf_('PHOTO_DIR')).createFile(Utilities.newBlob(Utilities.base64Decode(m[3]), m[1], p + ' ' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HHmmss') + '.' + m[2].replace('jpeg', 'jpg')));
+    return (done[x] = 'drive:' + f.getId());
+  }
+  if (Array.isArray(x)) return x.map(y => savePictures_(y, p, done)).filter((y, i) => y !== '' || x[i] === '');
+  if (isObj(x)) { const o = {}; Object.keys(x).forEach(k => { o[k] = savePictures_(x[k], p, done); }); return o; }
+  return x;
+}
+/** Moves finished rows older than 200 days to a second tab, so that the app stays quick. Copies first, then removes. */
+function archive_(p, may) {
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(1000)) return;
+  try {
+    const ss = book_(), sh = tab_(p, ss), name = p + ' เก่า', to = ss.getSheetByName(name) || dataTab_(ss, name), n = DATA_HEAD.length, cut = day_(210), R = sh.getRange(2, 1, sh.getLastRow() - 1, n).getValues(), go = [];
+    R.forEach((r, i) => { if (r[3] && String(r[3]) < cut && r[6] !== 'open' && go.length < 3000 && (!may || may(String(r[0])))) go.push(i); });
+    if (!go.length) return;
+    const last = to.getLastRow(), max = to.getMaxRows(); if (last + go.length > max) to.insertRowsAfter(max, go.length + 500);
+    to.getRange(last + 1, 1, go.length, n).setValues(go.map(i => R[i])); SpreadsheetApp.flush();
+    for (let e = go.length - 1; e >= 0;) { let s = e; while (s > 0 && go[s - 1] === go[s] - 1) s--; sh.deleteRows(go[s] + 2, e - s + 1); e = s - 1; }
+  } finally { lock.releaseLock(); }
+}
+
+/* ================= people: files, clocking, leave, overtime, pay =================
+   Kept in a tab of its own, which is never part of load_(). The rules are in js/hr-core.js. */
+function apiHr(text) { return answer_(text, q => {
+  hrReady_(); const w = hrWho_(q.t), read = q.a === 'load';
+  if (read && w.type === 'user' && q.since != null && Number(q.since) === rev_('hr')) return { same: 1, rev: rev_('hr') };
+  if (q.a === 'kiosk') { const p = String(q.p); if (w.type !== 'user' || !w.hr) return { err: 'DENIED' }; if (!w.places.includes(p)) return { err: 'PLACE' }; return { t: hrToken_('k-' + p, KIOSK_DAYS) }; }
+  if (read) { const B = hrBox_(), out = Object.assign({ rev: rev_('hr') }, HRC.api(q, w, B)); if (B.rows > 2500) { try { archive_('hr', k => /^(att|ot)\//.test(k)); } catch (e) { console.error(e); } } return out; }
+  const pics = {}; if (Array.isArray(q.ops)) q.ops = savePictures_(q.ops.slice(0, 200), 'hr', pics); if (q.ph) q.ph = savePictures_(String(q.ph), 'hr', pics);
+  const lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try { const B = hrBox_(), out = HRC.api(q, w, B); B.save(w.id || 'kiosk'); if (q.a === 'staff') out.cfg = config_(); out.rev = rev_('hr'); return out; } finally { lock.releaseLock(); }
+}); }
+/** Makes the tab the first time. Works on a Sheet that was set up before this part existed. */
+function hrReady_() {
+  if (JSON.parse(conf_('TABS')).hr) return;
+  const lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try {
+    const P = props_(), ids = JSON.parse(P.getProperty('TABS'));
+    if (!ids.hr) {
+      const ss = book_(); let sh = ss.getSheetByName('hr');
+      if (!sh) { sh = dataTab_(ss, 'hr'); sh.getRange(2, 1, 1, DATA_HEAD.length).setValues([['set/main', '1', JSON.stringify({ from: day_(0) }), '', KIND_TH.set, '', '', '', '', '']]); }
+      ids.hr = sh.getSheetId(); P.setProperties({ TABS: JSON.stringify(ids), rev_hr: '1' });
+    }
+    CacheService.getScriptCache().remove('conf'); CONF_ = null;
+  } finally { lock.releaseLock(); }
+}
+const hrPeople_ = () => table_('staff').filter(s => s.dept).map(s => ({ id: s.id, d: s.dept, place: s.place || 'all', n: names_(s), head: s.head === '1', on: s.on !== '0' }));
+/** Codes of people who work here now, and the number that cancels old clock devices. */
+function hrKeys_() {
+  const cache = CacheService.getScriptCache(), had = cache.get('hrk'); if (had) return JSON.parse(had);
+  const B = hrBox_(), c = {}, now = day_(0); hrPeople_().forEach(s => { const e = B.get('emp/' + s.id); if (s.on && e && e.code && !(e.end && e.end < now)) c[s.id] = e.code; });
+  const K = { c, kv: (B.get('set/main') || {}).kv || {} }; cache.put('hrk', JSON.stringify(K), 60); return K;
+}
+const hrSecret_ = id => { const K = hrKeys_(), x = id.slice(2); return id[0] === 'k' ? (PLACES.includes(x) ? 'k' + (K.kv[x] || 0) : '') : K.c[x] || ''; };
+const hrToken_ = (id, days) => { const exp = Date.now() + days * 864e5; return id + '.' + exp + '.' + sign_({ id, code: hrSecret_(id) }, exp); };
+/** Someone with an app code, a person on their own phone, or the house clock device. */
+function hrWho_(t) {
+  const [id, exp, sig] = String(t || '').split('.'); if (!/^[sk]-[a-z0-9_]{1,30}$/.test(id)) { const u = who_(t); return { type: 'user', id: u.id, hr: HRC.isHr(u.lv), lv: RANKS[u.lv], places: places_(u) }; }
+  const code = hrSecret_(id), x = id.slice(2); if (!code || !(Number(exp) > Date.now()) || sig !== sign_({ id, code }, exp)) stop_('AUTH');
+  if (id[0] === 'k') return { type: 'kiosk', p: x };
+  const s = hrPeople_().find(y => y.id === x); return { type: 'staff', id: x, p: s.place === 'all' ? PLACES[0] : s.place };
+}
+function hrSignIn_(code) {
+  if (!JSON.parse(conf_('TABS')).hr) return null; const C = hrKeys_().c, id = Object.keys(C).find(k => C[k] === code); if (!id) return null;
+  return { t: hrToken_('s-' + id, STAFF_DAYS), staff: 1 };
+}
+/** What js/hr-core.js reads and writes. Changes wait in memory until save(). */
+function hrBox_() {
+  const sh = tab_('hr'), n = DATA_HEAD.length, last = sh.getLastRow(), R = last < 2 ? [] : sh.getRange(2, 1, last - 1, n).getValues(), at = {}, val = {}, put = {}, cache = CacheService.getScriptCache(); R.forEach((r, i) => { at[r[0]] = i; });
+  const B = {
+    rows: R.length,
+    get: k => { if (!(k in val)) { const r = R[at[k]]; val[k] = r && !r[9] && r[2] !== '' ? parse_(r[2]) : null; } return val[k]; },
+    all: () => Object.keys(at).map(k => [k, B.get(k)]).filter(x => x[1] != null),
+    put: l => l.forEach(([k, v]) => { val[k] = v; put[k] = 1; }),
+    staff: hrPeople_,
+    sched: (p, days) => {
+      const s = tab_(p), z = s.getLastRow(), out = { sched: {}, pub: {} }; if (z < 2) return out; const take = (k, v) => { const m = /^(sched|pub)\/(.+)$/.exec(k), x = m && !v[9] && v[2] !== '' ? parse_(v[2]) : null; if (x) out[m[1]][m[2]] = x; };
+      if (!days) { s.getRange(2, 1, z - 1, n).getValues().forEach(v => take(String(v[0]), v)); return out; }
+      s.getRange(2, 1, z - 1, 1).getValues().forEach((v, i) => { if (days.some(d => v[0] === 'sched/' + d)) take(String(v[0]), s.getRange(i + 2, 1, 1, n).getValues()[0]); }); return out;
+    },
+    now: (() => { const s = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); return { d: s.slice(0, 10), m: Number(s.slice(11, 13)) * 60 + Number(s.slice(14)), s }; })(),
+    newCode: () => { const used = users_().map(u => u.code).concat(B.all().map(x => x[1].code)); let c; do { c = String(10000000 + parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 10), 16) % 90000000); } while (used.includes(c)); return c; },
+    /* Wrong numbers on the house device: 1 counts one, -1 clears, nothing asks whether the person must wait. */
+    miss: (id, x) => { const k = 'p_' + id, c = Number(cache.get(k)) || 0; if (x < 0) cache.remove(k); else if (x) cache.put(k, String(c + 1), 900); return c >= 6; },
+    putStaff: x => {
+      const T = TABS.staff, s = tab_('staff'), z = s.getLastRow(), ids = z < 2 ? [] : s.getRange(2, T.cols.indexOf('id') + 1, z - 1, 1).getValues().map(v => String(v[0])), id = x.id || 's' + Utilities.getUuid().replace(/-/g, '').slice(0, 9), r = { th: x.n[0], lo: x.n[1], en: x.n[2], dept: x.d, place: x.place, head: x.head ? '1' : '0', on: x.on ? '1' : '0', id };
+      if (!label_('dept', x.d)) stop_('BAD'); const row = ids.includes(id) ? ids.indexOf(id) + 2 : z + 1; if (row > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), 100);
+      s.getRange(row, 1, 1, T.cols.length).setValues([T.cols.map(c => PICK[c] ? label_(c, r[c]) : r[c])]); cache.remove('hrk'); return id;
+    },
+    save: by => {
+      const keys = Object.keys(put); if (!keys.length) return; const P = props_(), rev = (Number(P.getProperty('rev_hr')) || 0) + 1, stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'), fresh = [];
+      const lines = keys.map(k => { const v = val[k], old = R[at[k]], text = v == null ? '' : JSON.stringify(v); if (text.length > 45000) stop_('LONG'); return [k, String(rev), v == null ? String(old ? old[2] : '') : text, v == null ? '' : dateOf_(k, v), KIND_TH[kindOf_(k)], word_(v && v.by), word_(v && v.st), stamp, word_(by), v == null ? '1' : '']; });
+      lines.forEach(l => { if (l[0] in at) sh.getRange(at[l[0]] + 2, 1, 1, n).setValues([l]); else fresh.push(l); });
+      if (fresh.length) { const max = sh.getMaxRows(); if (last + fresh.length > max) sh.insertRowsAfter(max, Math.max(500, fresh.length)); sh.getRange(last + 1, 1, fresh.length, n).setValues(fresh); }
+      SpreadsheetApp.flush(); P.setProperty('rev_hr', String(rev)); cache.put('rev_hr', String(rev), 21600); if (keys.some(k => /^(emp|set)\//.test(k))) cache.remove('hrk');
+    },
+  };
+  return B;
+}
+
+/* How one change to one saved record is described and applied. The same file runs in the page and in Google Apps Script,
+   so both sides always agree. A change is one of:
+     { v }        the whole value; with m: 1 it is laid over a value that is already there
+     { p, u, a }  fields set, fields removed, items added to the end of a list inside the record
+     { n }        add this much to a number (stock taken out by two people at once)
+     { x: 1 }     removed */
+function applyOp(cur, op) {
+  if (op.x) return null;
+  if ('n' in op) return Math.max(0, Math.round(((Number(cur) || 0) + op.n) * 100) / 100);
+  if ('v' in op) return op.m && cur ? Object.assign({}, cur, op.v) : op.v;
+  if (cur == null) return null;
+  const out = Object.assign({}, cur, op.p || {});
+  (op.u || []).forEach(k => { delete out[k]; });
+  Object.keys(op.a || {}).forEach(k => { const have = Array.isArray(cur[k]) ? cur[k] : [], seen = have.map(x => JSON.stringify(x)); out[k] = have.concat(op.a[k].filter(x => !seen.includes(JSON.stringify(x)))); });
+  return out;
+}
+const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+/** The change that turns the saved value `was` into `now`. Both are JSON text; undefined means not there. */
+function diffOp(key, was, now, absolute) {
+  if (was === now) return null;
+  if (now === undefined) return { x: 1 };
+  const b = JSON.parse(now);
+  if (was === undefined) return key.startsWith('sched/') ? { v: b, m: 1 } : { v: b };
+  const a = JSON.parse(was);
+  if (typeof a === 'number' && typeof b === 'number' && !absolute) return { n: Math.round((b - a) * 100) / 100 };
+  if (!isObj(a) || !isObj(b)) return { v: b };
+  const op = {};
+  Object.keys(b).forEach(k => {
+    const x = JSON.stringify(a[k]), y = JSON.stringify(b[k]); if (x === y || y === undefined) return;
+    if (Array.isArray(a[k]) && Array.isArray(b[k]) && b[k].length > a[k].length && JSON.stringify(b[k].slice(0, a[k].length)) === x) (op.a = op.a || {})[k] = b[k].slice(a[k].length);
+    else (op.p = op.p || {})[k] = b[k];
+  });
+  const gone = Object.keys(a).filter(k => b[k] === undefined); if (gone.length) op.u = gone;
+  return op.p || op.u || op.a ? op : null;
+}
+
+/* HR rules: shifts, clocking in and out, leave, overtime, pay, and who may see or change what.
+   The same file runs in the page and in Google Apps Script, so both sides always agree.
+   Nothing here touches the screen, the clock or the Sheet; those are handed in.
+
+   Records, all kept in one private place away from the shared daily data:
+     set/main              the rules of the house (only what differs from DEF)
+     emp/<staff>           one employee file; `pay` and `code` are the private part
+     att/<yyyy-mm>_<staff> one month of clock times: { "05": { w: [{ i, o, iv, ov, ip, op, il, ol, x }], n, e } }
+                           i/o time in and out, iv/ov how (k house device, p own phone, m typed by a manager),
+                           ip/op picture, il/ol metres away, x = came in after midnight, n note, e earlier values
+     leave/<id>            { s, k, from, to, half, days, why, tel, cover, ph, st, was, by, at, hist }
+     ot/<id>               { s, d, a, b, why, st, by, at, hist }
+     slip/<yyyy-mm>_<staff> { adj: [{ n, v }], c } c = the figures as they were when the month was closed
+     pay/<yyyy-mm>_<place>  { st: 'ok' } when the month is closed
+   st is 'wait', 'ok', 'no' or 'off' (taken back). */
+const HRC = (() => {
+  /* ---------- dates and times as plain text ---------- */
+  const two = n => String(n).padStart(2, '0');
+  const isDay = s => /^\d{4}-\d\d-\d\d$/.test(s || '') && add(s, 0) === s;
+  const min = s => { const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : null; };
+  const hhmm = m => { m = (Math.round(m) % 1440 + 1440) % 1440; return two(Math.floor(m / 60)) + ':' + two(m % 60); };
+  const utc = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+  const add = (d, n) => { const x = new Date(utc(d) + n * 864e5); return isNaN(x) ? '' : x.toISOString().slice(0, 10); };
+  const gap = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
+  const range = (a, b) => { const out = []; for (let d = a; d <= b && out.length < 400; d = add(d, 1)) out.push(d); return out; };
+  const addM = (ym, n) => { const k = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + n; return Math.floor(k / 12) + '-' + two(k % 12 + 1); };
+
+  /* ---------- rules of the house ---------- */
+  const SH = { M: ['07:00', '15:00', 0], A: ['15:00', '23:00', 0], N: ['23:00', '07:00', 0] };
+  const DEF = {
+    from: '',                                     /* first day that is checked; earlier days are never called absent */
+    sh: { davoni: { all: SH }, namkhan: { all: SH } },   /* place → department or "all" → shift → start, end, unpaid break */
+    grace: 10, own: 'no', geo: {}, pho: 0, kv: {},
+    otStep: 30, otDay: 3, otMonth: 45, otClock: 1, holShift: 1,
+    rate: { w1: 150, w2: 200, h1: 250, h2: 300, h3: 350 }, night: 15,
+    cut: 0, days: 26, hours: 8, week: 48, lateCut: 0,
+    ss: { me: 5.5, er: 6, cap: 4500000 }, taxSS: 1,
+    tax: [[2500000, 0], [5000000, 5], [15000000, 10], [25000000, 15], [65000000, 20], [0, 25]],
+    hol: [
+      { d: '01-01', n: ['วันปีใหม่สากล', 'ວັນປີໃໝ່ສາກົນ', 'New Year’s Day'] }, { d: '03-08', n: ['วันสตรีสากล', 'ວັນແມ່ຍິງສາກົນ', 'International Women’s Day'] },
+      { d: '04-14', n: ['ปีใหม่ลาว', 'ບຸນປີໃໝ່ລາວ', 'Lao New Year'] }, { d: '04-15', n: ['ปีใหม่ลาว', 'ບຸນປີໃໝ່ລາວ', 'Lao New Year'] }, { d: '04-16', n: ['ปีใหม่ลาว', 'ບຸນປີໃໝ່ລາວ', 'Lao New Year'] },
+      { d: '05-01', n: ['วันกรรมกรสากล', 'ວັນກຳມະກອນສາກົນ', 'Labour Day'] }, { d: '12-02', n: ['วันชาติลาว', 'ວັນຊາດລາວ', 'Lao National Day'] },
+    ],
+    /* days: a year, 0 = no limit · pay: percent of wage · sm: months of service before it starts · cal: counts every calendar day */
+    lt: [
+      { k: 'annual', n: ['ลาพักประจำปี', 'ພັກປະຈຳປີ', 'Annual leave'], days: 15, pay: 100, sm: 12, cert: 0, cal: 0, on: 1, tx: '' },
+      { k: 'sick', n: ['ลาป่วย', 'ລາປ່ວຍ', 'Sick leave'], days: 30, pay: 100, sm: 0, cert: 1, cal: 0, on: 1, tx: '' },
+      { k: 'personal', n: ['ลากิจ', 'ລາກິດ', 'Personal leave'], days: 3, pay: 100, sm: 0, cert: 0, cal: 0, on: 1, tx: '' },
+      { k: 'maternity', n: ['ลาคลอด', 'ລາເກີດລູກ', 'Maternity leave'], days: 105, pay: 100, sm: 0, cert: 1, cal: 1, on: 1, tx: '' },
+      { k: 'unpaid', n: ['ลาไม่รับค่าจ้าง', 'ລາບໍ່ຮັບຄ່າແຮງ', 'Unpaid leave'], days: 0, pay: 0, sm: 0, cert: 0, cal: 0, on: 1, tx: '' },
+    ],
+  };
+  /** Saved rules laid over the standard ones. */
+  const conf = s => { s = s || {}; const C = Object.assign({}, DEF, s); ['rate', 'ss', 'geo', 'kv'].forEach(k => { C[k] = Object.assign({}, DEF[k], s[k]); }); C.sh = {}; Object.keys(DEF.sh).forEach(p => { C.sh[p] = Object.assign({}, DEF.sh[p], (s.sh || {})[p]); C.sh[p].all = Object.assign({}, SH, C.sh[p].all); }); return C; };
+  /** Start, end and break of a shift in minutes. A night shift ends after 1440. */
+  const shift = (C, p, dep, code) => { const S = C.sh[p] || C.sh.davoni, x = (S[dep] || {})[code] || S.all[code]; if (!x) return null; const a = min(x[0]), b = min(x[1]); return { a, b: b <= a ? b + 1440 : b, br: +x[2] || 0 }; };
+  const holiday = (C, d) => C.hol.find(h => h.d === d || h.d === d.slice(5)) || null;
+  const leaveType = (C, k) => C.lt.find(x => x.k === k) || { k, n: [k, k, k], days: 0, pay: 100, sm: 0, cal: 0 };
+  /** First and last day of a pay month. With cut 25, December runs from 26 November to 25 December. */
+  const period = (C, ym) => C.cut ? { a: add(addM(ym, -1) + '-' + two(C.cut), 1), b: ym + '-' + two(C.cut) } : { a: ym + '-01', b: add(addM(ym, 1) + '-01', -1) };
+  const monthOf = (C, d) => C.cut && +d.slice(8) > C.cut ? addM(d.slice(0, 7), 1) : d.slice(0, 7);
+
+  /* ---------- stretches of time: [[from, to], …] in minutes ---------- */
+  const len = l => l.reduce((n, x) => n + x[1] - x[0], 0);
+  const join = l => l.filter(x => x[1] > x[0]).sort((a, b) => a[0] - b[0]).reduce((o, x) => { const q = o[o.length - 1]; if (q && x[0] <= q[1]) q[1] = Math.max(q[1], x[1]); else o.push([x[0], x[1]]); return o; }, []);
+  const both = (l, m) => join(l.flatMap(x => m.map(y => [Math.max(x[0], y[0]), Math.min(x[1], y[1])])));
+  const less = (l, m) => m.reduce((o, y) => o.flatMap(x => [[x[0], Math.min(x[1], y[0])], [Math.max(x[0], y[1]), x[1]]]).filter(x => x[1] > x[0]), l);
+  /** Keeps only the first n minutes. */
+  const first = (l, n) => l.reduce((o, x) => { const k = Math.min(n, x[1] - x[0]); n -= k; if (k > 0) o.push([x[0], x[0] + k]); return o; }, []);
+  const NIGHT = [[-120, 360], [1320, 1800], [2760, 3240]], EVE = [[960, 1320], [2400, 2760]];
+  /** Minutes at each overtime rate. Ordinary day: w1, w2 (22:00 to 06:00). Rest day or holiday: h1, h2 (16:00 to 22:00), h3 (22:00 to 06:00). */
+  const bands = (l, rest) => { const n = len(both(l, NIGHT)), e = len(both(l, EVE)), all = len(l); return rest ? { h1: all - n - e, h2: e, h3: n } : { w1: all - n, w2: n }; };
+
+  /* ---------- one person, one day ---------- */
+  /** Clock times as minutes from the day's midnight. */
+  const pairs = rec => ((rec && rec.w) || []).map(w => { let i = min(w.i), o = min(w.o); if (i != null && w.x) i += 1440; if (i != null && o != null) while (o <= i) o += 1440; return [i, o]; });
+  const isWork = c => c === 'M' || c === 'A' || c === 'N';
+  /**
+   * x = { d, p, dep, code, rec, leave, now: { d, m } }. Returns what happened that day.
+   * st: plan (not yet), none (no shift planned), off, leave, hol, abs, notin (late and not here yet), in, ok, late, early, noin, noout, rest (worked on a day off), free (worked with no shift planned)
+   */
+  const day = (C, x) => {
+    const s = isWork(x.code) ? shift(C, x.p, x.dep, x.code) : null, hol = holiday(C, x.d), P = pairs(x.rec), now = gap(x.d, x.now.d) * 1440 + x.now.m, lv = x.leave || null, half = !!(lv && lv.half);
+    const done = join(P.filter(q => q[0] != null && q[1] != null)), open = P.find(q => q[0] != null && q[1] == null), noin = P.find(q => q[0] == null), last = P.length ? P[P.length - 1] : null;
+    const r = { d: x.d, code: x.code || '', hol, s, rest: !!hol || x.code === 'O', half, leave: lv, in: P.length ? P[0][0] : null, out: last ? last[1] : null, iv: done, late: 0, early: 0, reg: 0, night: 0, hw: null, more: null, st: 'none' };
+    /* Someone still at work counts up to now, but only for the moment. */
+    const live = open && !noin && now >= open[0] && now - open[0] < 1080 && !(s && now > s.b + 240);
+    if (lv && !half && !P.length) { const cal = leaveType(C, lv.k).cal; r.st = cal ? 'leave' : x.code === 'O' ? 'off' : hol ? 'hol' : 'leave'; return r; }
+    if (!P.length) {
+      if (x.code === 'O') r.st = 'off'; else if (x.code === 'L') r.st = 'leave';
+      else if (s) r.st = now < s.a + C.grace || x.d < C.from ? 'plan' : now < s.b ? 'notin' : 'abs';
+      if (s && hol && r.st === 'abs') r.st = 'hol';
+      return r;
+    }
+    const at = s ? [[s.a, s.b]] : null, inside = s ? both(done, at) : x.code === 'O' ? [] : first(done, C.hours * 60);
+    r.reg = Math.max(0, len(inside) - (s && len(inside) > 240 ? s.br : 0)); r.night = Math.min(r.reg, len(both(inside, NIGHT)));
+    if (s && !half) { if (r.in != null && r.in - s.a > C.grace) r.late = r.in - s.a; if (r.out != null && !open && s.b - r.out > C.grace) r.early = s.b - r.out; }
+    r.st = live ? 'in' : noin ? 'noin' : open ? 'noout' : x.code === 'O' ? 'rest' : !s ? 'free' : r.late ? 'late' : r.early ? 'early' : 'ok';
+    if (s && hol && C.holShift) { r.hw = bands(inside, true); r.hw.h1 = Math.max(0, r.hw.h1 - (len(inside) - r.reg)); r.night = 0; }
+    /* Time past the shift, or all of it on a day off: offered as overtime, never paid until someone approves it. */
+    const over = less(done, s ? [[-1440, s.b]] : x.code === 'O' ? [] : [[-1440, inside.length ? inside[inside.length - 1][1] : -1440]]), n = Math.floor(len(over) / C.otStep) * C.otStep;
+    if (n > 0) { const k = first(over, n); r.more = [k[0][0], k[k.length - 1][1]]; }
+    return r;
+  };
+  /** Minutes of overtime to pay for a day, by rate. `recs` are the overtime records of that person and day. */
+  const overtime = (C, r, recs) => {
+    const ok = recs.filter(o => o.st === 'ok'), at = r.s ? [[r.s.a, r.s.b]] : [];
+    const win = join(ok.map(o => { const a = min(o.a); let b = min(o.b); if (b <= a) b += 1440; const fit = k => len(both(less([[a + k, b + k]], at), r.iv)), p = fit(0), q = fit(1440); return q > p || q === p && r.s && r.s.b > 1440 && a < 720 ? [a + 1440, b + 1440] : [a, b]; }));
+    const free = less(win, at), did = C.otClock ? both(free, r.iv) : free, n = Math.floor(len(did) / C.otStep) * C.otStep, l = first(did, n);
+    return { asked: len(free), min: n, by: bands(l, r.rest), days: 0 };
+  };
+
+  /* ---------- a month ---------- */
+  /**
+   * Everything about one person between two days.
+   * x = { s: staff, e: employee file, p, a, b, sched, att(ym), leaves, ots, now }
+   */
+  const sheet = (C, x) => {
+    const e = x.e || {}, a = e.start && e.start > x.a ? e.start : x.a, b = e.end && e.end < x.b ? e.end : x.b, mine = x.leaves.filter(l => l.s === x.s.id && l.st === 'ok'), ots = x.ots.filter(o => o.s === x.s.id);
+    const o = { s: x.s, a: x.a, b: x.b, full: gap(x.a, x.b) + 1, emp: Math.max(0, gap(a, b) + 1), days: [], n: { work: 0, late: 0, lateMin: 0, earlyMin: 0, abs: 0, off: 0, paid: 0, cutLeave: 0 }, lv: {}, reg: 0, night: 0, ot: 0, by: {}, fix: 0, wait: ots.filter(q => q.st === 'wait' && q.d >= x.a && q.d <= x.b).length };
+    range(a, b).forEach(d => {
+      const r = day(C, { d, p: x.p, dep: x.s.d, code: (x.sched[d] || {})[x.s.id], rec: (x.att(d.slice(0, 7)) || {})[d.slice(8)], leave: mine.find(l => l.from <= d && l.to >= d), now: x.now });
+      const t = r.ot = overtime(C, r, ots.filter(q => q.d === d)); r.ots = ots.filter(q => q.d === d && q.st !== 'off'); r.rec = (x.att(d.slice(0, 7)) || {})[d.slice(8)] || null;
+      if (r.ots.some(q => q.st === 'ok' || q.st === 'wait')) r.more = null;
+      o.days.push(r); o.reg += r.reg; o.night += r.night; o.ot += t.min;
+      [t.by, r.hw].forEach(y => y && Object.keys(y).forEach(k => { o.by[k] = (o.by[k] || 0) + y[k]; }));
+      if (r.in != null || r.out != null) { if (r.st !== 'rest') o.n.work += r.half ? .5 : 1; }
+      if (r.late) { o.n.late++; o.n.lateMin += r.late; } o.n.earlyMin += r.early;
+      if (r.st === 'abs') o.n.abs += r.half ? .5 : 1; if (r.st === 'off') o.n.off++;
+      if (r.st === 'leave' || r.half) { const w = r.half ? .5 : 1, k = r.leave ? r.leave.k : ''; o.lv[k] = (o.lv[k] || 0) + w; const pc = (r.leave ? leaveType(C, k).pay : 100) / 100; o.n.paid += w * pc; o.n.cutLeave += w * (1 - pc); }
+      r.bad = r.st === 'noin' || r.st === 'noout' || r.st === 'free' || r.st === 'leave' && !r.leave || !!(r.leave && !r.half && r.in != null); if (r.bad) o.fix++;
+    });
+    return o;
+  };
+  const taxOf = (C, v) => { let low = 0, sum = 0; C.tax.forEach(([to, pc]) => { const hi = to || Infinity; if (v > low) sum += (Math.min(v, hi) - low) * pc / 100; low = hi; }); return Math.round(sum); };
+  /** Pay for one month, from sheet(). Every line is a whole number of kip. */
+  const wage = (C, e, m, adj) => {
+    const P = Object.assign({ type: 'month', base: 0, al: [], ss: 1, tax: 1 }, (e || {}).pay), base = +P.base || 0, R = Math.round, share = m.full ? m.emp / m.full : 0;
+    const hour = P.type === 'hour' ? base : P.type === 'day' ? base / C.hours : base / C.days / C.hours, dayW = P.type === 'hour' ? base * C.hours : P.type === 'day' ? base : base / C.days;
+    const main = R(P.type === 'month' ? base * share : P.type === 'day' ? base * (m.n.work + m.n.paid) : base * m.reg / 60 + dayW * m.n.paid);
+    const cutAbs = P.type === 'month' ? R(Math.min(main, dayW * m.n.abs)) : 0, cutLeave = P.type === 'month' ? R(Math.min(main - cutAbs, dayW * m.n.cutLeave)) : 0;
+    const cutLate = C.lateCut && P.type !== 'hour' ? R(Math.min(main - cutAbs - cutLeave, hour * (m.n.lateMin + m.n.earlyMin) / 60)) : 0;
+    const ot = Object.keys(C.rate).map(k => ({ k, min: m.by[k] || 0, pc: +C.rate[k], v: R((m.by[k] || 0) / 60 * hour * C.rate[k] / 100) })).filter(x => x.min);
+    const night = R(m.night / 60 * hour * C.night / 100), al = (P.al || []).filter(x => +x.v).map(x => ({ n: x.n, v: R(+x.v * (P.type === 'month' ? share : 1)) }));
+    const sum = l => l.reduce((n, x) => n + x.v, 0), plus = (adj || []).filter(x => x.v > 0), minus = (adj || []).filter(x => x.v < 0), otV = sum(ot), alV = sum(al);
+    const gross = main - cutAbs - cutLeave - cutLate + otV + night + alV + sum(plus), ins = Math.min(C.ss.cap || Infinity, Math.max(0, main - cutAbs - cutLeave - cutLate + alV));
+    const ss = P.ss ? R(ins * C.ss.me / 100) : 0, er = P.ss ? R(ins * C.ss.er / 100) : 0, taxable = Math.max(0, gross - (C.taxSS ? ss : 0)), tax = P.tax ? taxOf(C, taxable) : 0;
+    return { type: P.type, base, hour: R(hour), main, share, cutAbs, cutLeave, cutLate, ot, otV, night, nightMin: m.night, al, alV, plus, minus, gross, ss, er, taxable, tax, net: gross - ss - tax + sum(minus), n: m.n, lv: m.lv, reg: m.reg, otMin: m.ot, a: m.a, b: m.b };
+  };
+
+  /* ---------- leave ---------- */
+  /** How many days a request uses. Days off and public holidays are free, except for leave counted by the calendar. */
+  const leaveDays = (C, l, sched) => l.half ? .5 : range(l.from, l.to).filter(d => leaveType(C, l.k).cal || (sched[d] || {})[l.s] !== 'O' && !holiday(C, d)).length;
+  const served = (from, on) => (+on.slice(0, 4) - +from.slice(0, 4)) * 12 + +on.slice(5, 7) - +from.slice(5, 7) - (on.slice(8) < from.slice(8) ? 1 : 0);
+  /** What someone may take in the year of `on`, has taken, and has asked for. max is null when there is no limit, early: 1 when they have not worked here long enough. */
+  const balance = (C, e, sid, leaves, k, on) => {
+    const T = leaveType(C, k), own = ((e || {}).lv || {})[k], set = own != null && own !== '', early = !set && T.sm && e && e.start && served(e.start, on) < T.sm ? 1 : 0;
+    const max = set ? +own : early ? 0 : T.days || null, sum = st => leaves.filter(l => l.s === sid && l.k === k && l.st === st && l.from.slice(0, 4) === on.slice(0, 4)).reduce((n, l) => n + (+l.days || 0), 0);
+    return { max, early, used: sum('ok'), wait: sum('wait'), left: max == null ? null : max - sum('ok') };
+  };
+
+  /* ---------- checking a week's schedule before it is approved ---------- */
+  /** Returns [{ k, s, d, n }]: blank day, empty department, no day off, seven days in a row, over the weekly hours, short rest, leave clash, leave still waiting. */
+  const roster = (C, p, staff, ds, sched, leaves) => {
+    const out = [], code = (d, s) => (sched[d] || {})[s.id], on = (d, s) => isWork(code(d, s)), deps = [...new Set(staff.map(s => s.d))];
+    ds.forEach(d => { if (!staff.some(s => on(d, s))) out.push({ k: 'blank', d }); else deps.forEach(q => { const t = staff.filter(s => s.d === q); if (t.length > 1 && !t.some(s => on(d, s))) out.push({ k: 'empty', d, dep: q }); }); });
+    staff.forEach(s => {
+      const w = ds.filter(d => on(d, s)), h = w.reduce((n, d) => { const x = shift(C, p, s.d, code(d, s)); return n + x.b - x.a - x.br; }, 0) / 60; let run = 0, seven = '';
+      range(add(ds[0], -6), ds[ds.length - 1]).forEach(d => { run = on(d, s) ? run + 1 : 0; if (run >= 7 && d >= ds[0] && !seven) seven = d; });
+      if (w.length === 7) out.push({ k: 'nooff', s: s.id }); else if (seven) out.push({ k: 'seven', s: s.id, d: seven }); else if (h > C.week) out.push({ k: 'hours', s: s.id, n: Math.round(h * 10) / 10 });
+      ds.forEach(d => { const q = add(d, -1); if (on(d, s) && on(q, s) && shift(C, p, s.d, code(d, s)).a + 1440 - shift(C, p, s.d, code(q, s)).b < 480) out.push({ k: 'tight', s: s.id, d }); if (on(d, s)) { const l = leaves.find(x => x.s === s.id && !x.half && x.from <= d && x.to >= d && (x.st === 'ok' || x.st === 'wait')); if (l) out.push({ k: l.st === 'ok' ? 'onleave' : 'askleave', s: s.id, d }); } });
+    });
+    return out;
+  };
+
+  /* ---------- clocking ---------- */
+  const metres = (a, b) => { const r = Math.PI / 180, x = (b.lo - a.lo) * r * Math.cos((a.la + b.la) / 2 * r), y = (b.la - a.la) * r; return Math.round(Math.sqrt(x * x + y * y) * 6371000); };
+  /** Is this person at work now? `att` gives a month's record. */
+  const openAt = (att, now) => { for (const k of [0, -1]) { const d = add(now.d, k), w = (((att(d.slice(0, 7)) || {})[d.slice(8)] || {}).w || []).slice(-1)[0]; if (w && w.i && !w.o) { const i = min(w.i) + (w.x ? 1440 : 0), t = now.m - k * 1440; if (t >= i && t - i < 1080) return { d, i: w.i }; } } return null; };
+  /** Adds one time to the record. Returns { d, rec } for the day it belongs to, or { same: 1, d } when it was pressed twice. */
+  const punch = (att, now, way, code, more) => {
+    const time = hhmm(now.m), get = d => JSON.parse(JSON.stringify((att(d.slice(0, 7)) || {})[d.slice(8)] || { w: [] })), y = add(now.d, -1), put = (w, c) => { w[c] = time; Object.keys(more).forEach(k => { if (more[k] != null && more[k] !== '') w[c + k] = more[k]; }); return w; };
+    const T = get(now.d), Y = get(y), near = t => t != null && now.m - min(t) >= 0 && now.m - min(t) <= 3, lastT = T.w[T.w.length - 1], open = openAt(att, now), lateN = now.m < 720 && code(y) === 'N' && !Y.w.length && !T.w.length;
+    if (way === 'i') {
+      if (open && open.d === now.d) return near(open.i) ? { same: 1, d: now.d } : stop('HAVE');
+      if (lateN && now.m < 420) { Y.w.push(Object.assign(put({}, 'i'), { x: 1 })); return { d: y, rec: Y }; }
+      if (T.w.length >= 4) stop('MANY'); T.w.push(put({}, 'i')); return { d: now.d, rec: T };
+    }
+    if (open) { const R = open.d === y ? Y : T; put(R.w[R.w.length - 1], 'o'); return { d: open.d, rec: R }; }
+    if (lastT && near(lastT.o)) return { same: 1, d: now.d };
+    const lastY = Y.w[Y.w.length - 1]; if (lastY && lastY.o && !T.w.length && near(lastY.o)) return { same: 1, d: y };
+    if (T.w.length >= 4) stop('MANY'); const R = lateN ? Y : T; R.w.push(put({}, 'o')); return { d: lateN ? y : now.d, rec: R };
+  };
+
+  /* ---------- who may do what ---------- */
+  const stop = (code, more) => { throw Object.assign(new Error(code), { code, more }); };
+  const KEY = /^(?:set\/main|emp\/[a-z0-9_]{1,30}|(?:att|slip)\/\d{4}-\d\d_[a-z0-9_]{1,30}|(?:leave|ot)\/[a-z0-9]{6,24}|pay\/\d{4}-\d\d_[a-z]{3,12})$/;
+  const kind = k => k.slice(0, k.indexOf('/')), rest = k => k.slice(k.indexOf('/') + 1);
+  /** Only these levels open people's records, decide on requests and approve schedules. */
+  const isHr = lv => lv === 'hr' || lv === 'owner';
+  /** who = { type: 'user', id, hr, lv, places } or { type: 'staff', id, p } or { type: 'kiosk', p }. Managers (lv 2 and up) may only hand in leave for someone. */
+  const rights = w => { const hr = w.type === 'user' && !!w.hr; return { hr, ask: hr || w.type === 'user' && w.lv >= 2 }; };
+  /** The rules a schedule needs. Nothing about pay, tax or codes. */
+  const openSet = s => { const o = {}; ['from', 'sh', 'hol', 'week', 'lt'].forEach(k => { if (s[k] !== undefined) o[k] = s[k]; }); return o; };
+  const inPlace = (s, p) => !!s && (s.place === p || s.place === 'all');
+  /** The part of a record this person may see, or null. */
+  const show = (R, w, k, v) => {
+    const g = kind(k);
+    if (w.type === 'staff') { if (g === 'emp') { const o = Object.assign({}, v); delete o.code; return o; } return g === 'slip' ? (v.c ? { c: v.c } : null) : g === 'pay' ? null : v; }
+    if (R.hr) return v; if (g !== 'leave' || !R.ask) return null; if (v.by === w.id) return v;
+    const o = {}; ['s', 'k', 'from', 'to', 'half', 'days', 'st', 'by', 'at'].forEach(c => { if (v[c] !== undefined) o[c] = v[c]; }); return o;
+  };
+  /**
+   * One request from the page.
+   * box = { all() → [[key, value]], get(key), put([[key, value|null]]), staff() → list, sched(p) → { sched, pub }, now: { d, m, s }, newCode(), putStaff(row) → id, miss(sid, 1 wrong | -1 right) → true when locked }
+   */
+  const api = (q, w, box) => {
+    const C = conf(box.get('set/main')), R = rights(w), S = box.staff(), by = {}; S.forEach(s => { by[s.id] = s; });
+    const p = w.type === 'user' ? String(q.p) : w.p, now = box.now; if (w.type === 'user' && !w.places.includes(p)) stop('PLACE');
+    const sidOf = (k, v) => { const g = kind(k); return g === 'emp' ? rest(k) : g === 'att' || g === 'slip' ? rest(k).slice(8) : g === 'leave' || g === 'ot' ? v.s : ''; };
+    const att = sid => ym => box.get('att/' + ym + '_' + sid);
+
+    if (q.a === 'load') {
+      if (w.type === 'kiosk') return { now, place: p, pho: C.pho, staff: S.filter(s => s.on && inPlace(s, p)).map(s => ({ id: s.id, d: s.d, n: s.n, in: (openAt(att(s.id), now) || {}).i || '', code: (box.get('emp/' + s.id) || {}).code ? 1 : 0 })) };
+      const ym = /^\d{4}-\d\d$/.test(q.ym) ? q.ym : monthOf(C, now.d), months = [addM(ym, -1), ym], a = months[0] + '-01', b = add(addM(ym, 1) + '-01', -1), year = (+now.d.slice(0, 4) - 1) + '-01-01', mine = w.type === 'staff';
+      const rows = []; box.all().forEach(([k, v]) => {
+        const g = kind(k); if (g === 'set' || !v) return; const sid = sidOf(k, v);
+        if (mine ? sid !== w.id : g === 'pay' ? rest(k).slice(8) !== p : !inPlace(by[sid], p)) return;
+        if (g === 'att' && !months.includes(rest(k).slice(0, 7))) return; if ((g === 'slip' || g === 'pay') && !mine && !months.includes(rest(k).slice(0, 7))) return;
+        if (g === 'ot' && v.st !== 'wait' && (v.d < a || v.d > b)) return; if (g === 'leave' && v.st !== 'wait' && v.to < year) return;
+        const o = show(R, w, k, v); if (o) rows.push([k, o]);
+      });
+      const set = box.get('set/main') || {}, out = { rows, set: R.hr || mine ? set : openSet(set), r: R, months, now };
+      if (mine) { const s = by[w.id], g = box.sched(p), ok = {}; Object.keys(g.sched).forEach(d => { if (g.pub[d] && d >= a && g.sched[d][w.id]) ok[d] = { [w.id]: g.sched[d][w.id] }; }); out.sched = ok; out.me = { id: s.id, d: s.d, n: s.n, head: s.head }; out.place = p; }
+      return out;
+    }
+
+    if (q.a === 'punch') {
+      if (q.way !== 'i' && q.way !== 'o') stop('BAD'); let sid = w.id, more = { v: 'p' };
+      if (w.type === 'kiosk') {
+        sid = String(q.s); if (!by[sid] || !by[sid].on || !inPlace(by[sid], p)) stop('NONE'); const e = box.get('emp/' + sid) || {};
+        if (!e.code) stop('NOCODE'); if (box.miss(sid)) stop('LOCKED'); if (String(q.pin) !== String(e.code).slice(-4)) { box.miss(sid, 1); stop('CODE'); } box.miss(sid, -1); more = { v: 'k' };
+      } else if (w.type === 'staff') {
+        if (C.own === 'no') stop('OWN');
+        if (C.own === 'gps') { const g = C.geo[p]; if (!g || g.la == null) stop('NOGEO'); const la = Number(q.la), lo = Number(q.lo); if (!isFinite(la) || !isFinite(lo) || q.la == null) stop('NOPOS'); const m = metres(g, { la, lo }); if (m > (+g.r || 150) + Math.min(100, Math.max(0, Number(q.ac) || 0))) stop('FAR', { m }); more.l = m; }
+      } else stop('DENIED');
+      if (C.pho) { if (!q.ph) stop('PHOTO'); more.p = q.ph; }
+      const plan = box.sched(by[sid].place === 'all' ? p : by[sid].place, [now.d, add(now.d, -1)]).sched, r = punch(att(sid), now, q.way, d => (plan[d] || {})[sid], more);
+      if (!r.same) box.put([['att/' + r.d.slice(0, 7) + '_' + sid, Object.assign({}, att(sid)(r.d.slice(0, 7)), { [r.d.slice(8)]: r.rec })]]);
+      return { ok: 1, d: r.d, at: hhmm(now.m), way: q.way, s: sid, n: by[sid].n, rows: w.type === 'staff' ? [['att/' + r.d.slice(0, 7) + '_' + sid, att(sid)(r.d.slice(0, 7))]] : [] };
+    }
+    if (w.type === 'kiosk') stop('DENIED');
+
+    if (q.a === 'save') {
+      const bad = [], put = [], rows = [], now1 = {};
+      (Array.isArray(q.ops) ? q.ops : []).slice(0, 200).forEach(o => {
+        const k = String(o && o[0]), op = o && o[1]; if (!KEY.test(k) || !isObj(op)) return bad.push(k);
+        const cur = k in now1 ? now1[k] : box.get(k) || null; if (kind(k) === 'emp' && 'v' in op) op.m = 1; if (cur == null && !('v' in op)) return bad.push(k);
+        let next = applyOp(cur, op); next = may(k, cur, next); if (next === undefined) return bad.push(k);
+        now1[k] = next; put.push([k, next]);
+      });
+      if (put.length) box.put(put); Object.keys(now1).forEach(k => { const v = now1[k] && show(R, w, k, now1[k]); rows.push([k, v || null]); });
+      return { rows, bad, set: 'set/main' in now1 ? now1['set/main'] : undefined };
+    }
+    /** The record as it will be stored, or undefined when this person may not make the change. */
+    function may(k, cur, next) {
+      const g = kind(k), sid = next || cur ? sidOf(k, next || cur) : '', staff = by[sid], same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+      if (g === 'set') return R.hr && isObj(next) ? next : undefined;
+      if (g === 'pay') return R.hr && w.places.includes(rest(k).slice(8)) ? next && Object.assign({}, next, { by: w.id, at: now.s }) : undefined;
+      if (!staff || cur && sidOf(k, cur) !== sid) return undefined;
+      if (w.type === 'staff' ? sid !== w.id : !w.places.some(q2 => inPlace(staff, q2))) return undefined;
+      if (g === 'slip') return R.hr ? next : undefined;
+      if (g === 'emp') return R.hr && next && same((cur || {}).code, next.code) ? next : undefined;
+      if (g === 'att') {
+        if (!R.hr || !next) return undefined; const out = {};
+        for (const d of Object.keys(next)) {
+          if (!/^\d\d$/.test(d)) return undefined; const was = (cur || {})[d], n = next[d]; if (same(was, n)) { out[d] = was; continue; }
+          if (!isObj(n) || !Array.isArray(n.w) || n.w.length > 4 || n.w.some(x => !isObj(x) || x.i && min(x.i) == null || x.o && min(x.o) == null || !x.i && !x.o)) return undefined;
+          const old = ((was || {}).w || []).map(x => (x.i || '–') + ' ' + (x.o || '–')).join(', ');
+          out[d] = { w: n.w.map((x, i) => { const y = ((was || {}).w || [])[i] || {}, z = {}; ['i', 'o'].forEach(c => { if (!x[c]) return; z[c] = x[c]; if (x[c] === y[c]) ['v', 'p', 'l'].forEach(m => { if (y[c + m] != null) z[c + m] = y[c + m]; }); else z[c + 'v'] = 'm'; }); if (x.x) z.x = 1; return z; }), n: String(n.n || '').slice(0, 300), e: ((was || {}).e || []).concat({ by: w.id, at: now.s, was: old }).slice(-8) };
+        }
+        return Object.keys(cur || {}).some(d => !(d in out)) ? undefined : out;
+      }
+      /* Leave and overtime: people ask for themselves, a manager may hand in leave for someone, HR or the owner decides. Every step is signed by this side. */
+      if (!next) return undefined; const ST = ['wait', 'ok', 'no', 'off'], own = w.type === 'staff' ? sid === w.id : !!cur && cur.by === w.id;
+      if (!ST.includes(next.st)) return undefined;
+      if (g === 'leave' && !(isDay(next.from) && isDay(next.to) && next.from <= next.to && gap(next.from, next.to) < 200 && C.lt.some(x => x.k === next.k) && +next.days >= 0)) return undefined;
+      if (g === 'ot' && !(isDay(next.d) && min(next.a) != null && min(next.b) != null && next.a !== next.b)) return undefined;
+      if (w.type === 'user' && !R.hr && (g === 'ot' || !R.ask)) return undefined;
+      if (!R.hr) { if (!cur ? next.st !== 'wait' : !(own && cur.st === 'wait' && next.st === 'off' && same(Object.assign({}, cur, { st: 0 }), Object.assign({}, next, { st: 0 })))) return undefined; }
+      const o = Object.assign({}, next, { by: cur ? cur.by : w.id, at: cur ? cur.at : now.s, hist: (cur || {}).hist || [] }); if (!cur || cur.st !== next.st) o.hist = o.hist.concat({ a: next.st, by: w.id, at: now.s, n: String(next.note || '').slice(0, 300) }); return o;
+    }
+
+    if (q.a === 'code') { if (!R.hr) stop('DENIED'); const s = by[String(q.s)]; if (!inPlace(s, p)) stop('NONE'); const k = 'emp/' + s.id, v = Object.assign({}, box.get(k), { code: box.newCode() }); box.put([[k, v]]); return { rows: [[k, v]] }; }
+    if (q.a === 'staff') {
+      if (!R.hr) stop('DENIED'); const x = q.row || {}, cur = x.id ? by[x.id] : null, t = s => String(s || '').replace(/^[\s=+@-]+/, '').trim().slice(0, 60), n = (x.n || []).slice(0, 3).map(t), place = String(x.place);
+      if (x.id && !cur || !n.some(Boolean)) stop('BAD'); if (cur && !w.places.some(z => inPlace(cur, z))) stop('PLACE'); if (!(place === 'all' ? w.places.length > 1 : w.places.includes(place))) stop('PLACE');
+      const id = box.putStaff({ id: cur ? cur.id : '', n: [0, 1, 2].map(i => n[i] || ''), d: String(x.d), place, head: !!x.head, on: !!x.on }); return { id };
+    }
+    return stop('BAD');
+  };
+  return { DEF, two, isDay, min, hhmm, add, gap, range, addM, conf, shift, holiday, leaveType, period, monthOf, day, overtime, sheet, wage, taxOf, leaveDays, served, balance, roster, metres, openAt, punch, isHr, inPlace, api, KEY, kind };
+})();

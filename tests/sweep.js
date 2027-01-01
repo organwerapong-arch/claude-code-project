@@ -5,7 +5,7 @@ const T='2026-12-30T17:20:00+07:00';
 const P=process.argv[2];for(const w of P==='odd'?[]:[+P]){const p=await open(w,w<700?780:900,T);
  for(const l of ['th','lo','en']){await p.click(`[data-a=lang][data-x=${l}]`);await over(p,w+l+'login');}
  await p.screenshot({path:__dirname+`/s_login_${w}.png`});
- for(const pr of ['davoni','namkhan'])for(const code of w===1280?['1001','3003','4004']:['1001']){
+ for(const pr of ['davoni','namkhan'])for(const code of w===1280?['1001','3003','4004','5005']:['1001','5005']){
   await p.evaluate(([pr,c])=>{A.lpick(pr);signIn(c)},[pr,code]);
   for(const l of ['th','lo','en']){await p.evaluate(l=>A.lang(l),l);
    for(const t of await p.evaluate(()=>tabsFor().map(x=>x[0]))){await p.evaluate(t=>A.go(t),t);await over(p,[w,pr,code,l,t].join());

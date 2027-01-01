@@ -62,4 +62,4 @@ setInterval(() => { const e = $('clk'); if (e) e.textContent = nowHM(); }, 5000)
 setInterval(() => { if (document.visibilityState !== 'visible' || $('dlg').open || HBUSY) return; if (KIO.on) kioLoad(); else if (ME.on) meLoad(); }, 3e5);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || $('dlg').open || HBUSY) return; if (KIO.on) kioLoad(); else if (ME.on && HR[ST.prop]) meLoad(); });
 /** First screen of this device. */
-function start() { const k = LS.get('ktok', null), s = LS.get('stok', null); if (k && k.t) return kioIn(k.t, k.p); if (s && s.t) return meIn(s.t, s.id, s.p); if (GS) Sync.boot(); else render(); }
+function start() { const k = LS.get('ktok', null), s = LS.get('stok', null); if (k && k.t) return kioIn(k.t, k.p); if (s && s.t) return meIn(s.t, s.id, s.p); if (GS) Sync.boot(); else { render(); hrWarm(); } }

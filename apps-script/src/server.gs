@@ -9,11 +9,11 @@ const TZ = 'Asia/Vientiane';
 const APP_NAME = 'Davoni & Namkhan Workspace';
 const SIGN_IN_HOURS = 16;
 const PLACES = ['davoni', 'namkhan'];
-const RANKS = { sup: 1, mgr: 2, area: 3, owner: 4 };
+const RANKS = { sup: 1, hr: 1, mgr: 2, area: 3, owner: 4 };   /* HR stands beside the ladder: what it may do is asked with HRC.isHr() */
 
 /* Choices shown in the Sheet, and what the app calls them. */
 const PICK = {
-  lv: [['owner', 'เจ้าของ'], ['area', 'ผู้จัดการพื้นที่'], ['mgr', 'ผู้จัดการ'], ['sup', 'หัวหน้าแผนก']],
+  lv: [['owner', 'เจ้าของ'], ['hr', 'ฝ่ายบุคคล (HR)'], ['area', 'ผู้จัดการพื้นที่'], ['mgr', 'ผู้จัดการ'], ['sup', 'หัวหน้าแผนก']],
   place: [['all', 'ทั้งสองแห่ง'], ['davoni', 'Davoni Hotel'], ['namkhan', 'Namkhan Rivora']],
   dept: START_DATA.dept,
   on: [['1', 'ใช้'], ['0', 'ไม่ใช้']],
@@ -31,12 +31,12 @@ const KIND_TH = { subs: 'แบบตรวจ', alerts: 'ค่าผิดป�
 /* How many days of each kind the page loads (45 when not listed). Older rows stay in the Sheet. */
 const LOAD_DAYS = { audits: 200, fb: 200, repairs: 200, alerts: 60, sched: 200, pub: 200, appr: 200 };
 const KEY_OK = /^(?:(?:subs|alerts|repairs|hand|notices|audits|reqs|fb|log)\/[a-z0-9]{6,24}|(?:stock|ordered|docs)\/[a-z0-9_]{1,30}|(?:sched|pub|rev|appr)\/\d{4}-\d\d-\d\d)$/;
-const LEVEL_TO_WRITE = { notices: 2, pub: 2, rev: 2, docs: 4 };
+const LEVEL_TO_WRITE = { notices: 2, sched: 2, pub: 2, appr: 2, rev: 2, docs: 4 }, HR_WRITES = ['sched', 'pub', 'appr', 'fb', 'log'];
 const STAFF_DAYS = 60, KIOSK_DAYS = 365;   /* how long a person's own phone, and the house clock device, stay signed in */
 
 /* ================= the page ================= */
 function doGet() {
-  if (!props_().getProperty('SHEET_ID')) setup();
+  if (!props_().getProperty('SHEET_ID')) setup(); else if (conf_('ROLES') !== '2') { try { addHr_(); } catch (e) { console.error(e); } }
   return HtmlService.createHtmlOutput(page_()).setTitle(APP_NAME).addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
@@ -50,12 +50,26 @@ function setup() {
       const had = P.getProperty('APP_DIR'), dir = had ? DriveApp.getFolderById(had) : DriveApp.createFolder(APP_NAME), pics = dir.createFolder('รูปถ่าย'), ss = SpreadsheetApp.create(APP_NAME + ' (ข้อมูล)');
       id = ss.getId(); DriveApp.getFileById(id).moveTo(dir); ss.setSpreadsheetTimeZone(TZ);
       const ids = build_(ss);
-      P.setProperties({ TABS: JSON.stringify(ids), PHOTO_DIR: pics.getId(), SECRET: Utilities.getUuid() + Utilities.getUuid(), START: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') });
+      P.setProperties({ TABS: JSON.stringify(ids), PHOTO_DIR: pics.getId(), SECRET: Utilities.getUuid() + Utilities.getUuid(), ROLES: '2', START: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') });
       SpreadsheetApp.flush(); P.setProperty('SHEET_ID', id);
     }
     console.log('เสร็จแล้ว รหัสเข้าใช้อยู่ในแท็บ "' + TABS.users.name + '" ของชีตนี้: https://docs.google.com/spreadsheets/d/' + id + '/edit');
   } finally { lock.releaseLock(); }
 }
+/** Gives a Sheet from before the HR level that choice, and one HR person with a new code. */
+function addHr_() {
+  const lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try {
+    const P = props_(); if (P.getProperty('ROLES') !== '2') {
+      const T = TABS.users, sh = tab_('users'), n = T.cols.length, list = table_('users'), last = sh.getLastRow(), lv = T.cols.indexOf('lv') + 1; if (last >= sh.getMaxRows()) sh.insertRowsAfter(last, 50);
+      sh.getRange(2, lv, sh.getMaxRows() - 1, 1).setDataValidation(pickRule_('lv'));
+      if (!list.some(u => u.lv === 'hr')) { let code; do { code = String(100000 + parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 900000); } while (list.some(u => u.code === code)); const r = { code, th: 'ฝ่ายบุคคล', lo: 'ຝ່າຍບຸກຄະລາກອນ', en: 'HR', lv: label_('lv', 'hr'), place: label_('place', 'all'), on: label_('on', '1'), id: 'u' + Utilities.getUuid().replace(/-/g, '').slice(0, 9) }; sh.getRange(last + 1, 1, 1, n).setValues([T.cols.map(c => r[c])]); }
+      SpreadsheetApp.flush(); P.setProperty('ROLES', '2');
+    }
+    const c = CacheService.getScriptCache(); c.remove('conf'); c.remove('users'); CONF_ = null;
+  } finally { lock.releaseLock(); }
+}
+const pickRule_ = c => SpreadsheetApp.newDataValidation().requireValueInList(PICK[c].map(x => x[1]), true).setAllowInvalid(false).build();
 function build_(ss) {
   const S = START_DATA, ids = {}, used = {};
   const newCode = () => { let c; do { c = String(100000 + parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 900000); } while (used[c]); used[c] = 1; return c; };
@@ -73,7 +87,7 @@ function build_(ss) {
     ['min', 'par', 'price'].forEach(c => { const i = T.cols.indexOf(c); if (i >= 0) sh.getRange(2, i + 1, max - 1, 1).setNumberFormat('General'); });
     sh.getRange(1, 1, 1, n).setValues([T.head]).setFontWeight('bold').setBackground('#EFE7D6'); sh.setFrozenRows(1);
     sh.getRange(2, 1, R.length, n).setValues(R.map(r => T.cols.map(c => PICK[c] ? label_(c, r[c]) : r[c])));
-    T.cols.forEach((c, i) => { if (PICK[c]) sh.getRange(2, i + 1, max - 1, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(PICK[c].map(x => x[1]), true).setAllowInvalid(false).build()); });
+    T.cols.forEach((c, i) => { if (PICK[c]) sh.getRange(2, i + 1, max - 1, 1).setDataValidation(pickRule_(c)); });
     if (k === 'users') sh.getRange(2, 1, max - 1, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireFormulaSatisfied('=AND(LEN(A2)>=6,COUNTIF(A$2:A,A2)=1)').setAllowInvalid(false).setHelpText('รหัสต้องยาวอย่างน้อย 6 ตัว และห้ามซ้ำกับคนอื่น').build());
     ids[k] = sh.getSheetId();
   });
@@ -127,7 +141,7 @@ const props_ = () => PropertiesService.getScriptProperties();
 /** One setting made by setup(). Kept in the cache, because Google limits how often a free account may read settings in a day. */
 let CONF_ = null;
 function conf_(k) {
-  if (!CONF_) { const c = CacheService.getScriptCache(), had = c.get('conf'); if (had) CONF_ = JSON.parse(had); else { const P = props_(), o = {}; ['SHEET_ID', 'TABS', 'PHOTO_DIR', 'SECRET', 'START'].forEach(x => { o[x] = P.getProperty(x); }); CONF_ = o; if (o.SHEET_ID) c.put('conf', JSON.stringify(o), 21600); } }
+  if (!CONF_) { const c = CacheService.getScriptCache(), had = c.get('conf'); if (had) CONF_ = JSON.parse(had); else { const P = props_(), o = {}; ['SHEET_ID', 'TABS', 'PHOTO_DIR', 'SECRET', 'START', 'ROLES'].forEach(x => { o[x] = P.getProperty(x); }); CONF_ = o; if (o.SHEET_ID) c.put('conf', JSON.stringify(o), 21600); } }
   return CONF_[k];
 }
 const sign_ = (u, exp) => Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(u.id + '|' + exp + '|' + u.code, conf_('SECRET'), Utilities.Charset.UTF_8));
@@ -202,10 +216,11 @@ function changed_(p, since, also) {
 
 /** Whether this person may make this change. `next` is the record after it. */
 function allowed_(u, kind, cur, op, next, key, look) {
-  const lv = RANKS[u.lv]; if (lv < (LEVEL_TO_WRITE[kind] || 1)) return false;
-  /* A department head plans ahead and asks; once a day is approved, only a manager changes it. */
-  if (kind === 'sched' && lv < 2) return !!next && key.slice(6) >= day_(0) && !look('pub/' + key.slice(6));
-  if (kind === 'appr') { if (!next || lv < 2 && (next.st !== 'sent' || cur && cur.st === 'ok')) return false; if (next.st === 'ok') next.ok = u.id; return true; }
+  const lv = RANKS[u.lv], hr = HRC.isHr(u.lv); if (u.lv === 'hr' ? !HR_WRITES.includes(kind) : lv < (LEVEL_TO_WRITE[kind] || 1)) return false;
+  /* A manager plans ahead and asks; HR or the owner approves. Changing an approved day takes its approval away first. */
+  if (kind === 'sched' && !hr) return !!next && key.slice(6) >= day_(0) && !look('pub/' + key.slice(6));
+  if (kind === 'pub' && !hr) return !next && key.slice(4) > day_(0);
+  if (kind === 'appr') { if (!next || !hr && next.st !== 'sent' && next.st !== 'open') return false; if (next.st === 'ok') next.ok = u.id; return true; }
   if (kind === 'log') return !cur && !!next;
   if (kind === 'subs' && lv < 2) return String((next || cur).d) >= day_(3);
   if (kind === 'fb') return !!next && (!cur || cur.st === next.st || lv >= 3);
@@ -228,7 +243,7 @@ function write_(u, p, b) {
     const sh = tab_(p), last = sh.getLastRow(), at = {}, rev = (Number(props_().getProperty('rev_' + p)) || 0) + 1, stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'), fresh = [];
     if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach((r, i) => { at[r[0]] = i + 2; });
     const look = k => { const row = at[k], o = row > 0 ? sh.getRange(row, 1, 1, DATA_HEAD.length).getValues()[0] : row ? fresh[-row - 1] : null; return o && !o[9] && o[2] !== '' ? parse_(o[2]) : null; };
-    ops.forEach(([key, op]) => {
+    ops.slice().sort((a, b) => /^pub/.test(b[0]) - /^pub/.test(a[0])).forEach(([key, op]) => {
       const kind = kindOf_(key), row = at[key], old = row > 0 ? sh.getRange(row, 1, 1, DATA_HEAD.length).getValues()[0] : row ? fresh[-row - 1] : null, cur = old && !old[9] && old[2] !== '' ? parse_(old[2]) : null;
       if (cur == null && !('v' in op || 'n' in op)) { if (!op.x) bad.push(key); return; }
       if (op.p && 'by' in op.p) op.p.by = u.id;
@@ -279,7 +294,7 @@ function archive_(p, may) {
 function apiHr(text) { return answer_(text, q => {
   hrReady_(); const w = hrWho_(q.t), read = q.a === 'load';
   if (read && w.type === 'user' && q.since != null && Number(q.since) === rev_('hr')) return { same: 1, rev: rev_('hr') };
-  if (q.a === 'kiosk') { const p = String(q.p); if (w.type !== 'user' || w.lv < 2) return { err: 'DENIED' }; if (!w.places.includes(p)) return { err: 'PLACE' }; return { t: hrToken_('k-' + p, KIOSK_DAYS) }; }
+  if (q.a === 'kiosk') { const p = String(q.p); if (w.type !== 'user' || !w.hr) return { err: 'DENIED' }; if (!w.places.includes(p)) return { err: 'PLACE' }; return { t: hrToken_('k-' + p, KIOSK_DAYS) }; }
   if (read) { const B = hrBox_(), out = Object.assign({ rev: rev_('hr') }, HRC.api(q, w, B)); if (B.rows > 2500) { try { archive_('hr', k => /^(att|ot)\//.test(k)); } catch (e) { console.error(e); } } return out; }
   const pics = {}; if (Array.isArray(q.ops)) q.ops = savePictures_(q.ops.slice(0, 200), 'hr', pics); if (q.ph) q.ph = savePictures_(String(q.ph), 'hr', pics);
   const lock = LockService.getScriptLock(); lock.waitLock(25000);
@@ -310,7 +325,7 @@ const hrSecret_ = id => { const K = hrKeys_(), x = id.slice(2); return id[0] ===
 const hrToken_ = (id, days) => { const exp = Date.now() + days * 864e5; return id + '.' + exp + '.' + sign_({ id, code: hrSecret_(id) }, exp); };
 /** Someone with an app code, a person on their own phone, or the house clock device. */
 function hrWho_(t) {
-  const [id, exp, sig] = String(t || '').split('.'); if (!/^[sk]-[a-z0-9_]{1,30}$/.test(id)) { const u = who_(t); return { type: 'user', id: u.id, lv: RANKS[u.lv], places: places_(u) }; }
+  const [id, exp, sig] = String(t || '').split('.'); if (!/^[sk]-[a-z0-9_]{1,30}$/.test(id)) { const u = who_(t); return { type: 'user', id: u.id, hr: HRC.isHr(u.lv), lv: RANKS[u.lv], places: places_(u) }; }
   const code = hrSecret_(id), x = id.slice(2); if (!code || !(Number(exp) > Date.now()) || sig !== sign_({ id, code }, exp)) stop_('AUTH');
   if (id[0] === 'k') return { type: 'kiosk', p: x };
   const s = hrPeople_().find(y => y.id === x); return { type: 'staff', id: x, p: s.place === 'all' ? PLACES[0] : s.place };

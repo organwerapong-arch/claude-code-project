@@ -71,28 +71,32 @@ function signIn(code) {
   const u = Object.prototype.hasOwnProperty.call(USERS, code) ? USERS[code] : null;
   if (!u) { fails.n++; if (fails.n >= 6) fails = { n: 0, until: Date.now() + 9e5 }; LS.set('fails', fails); LX.msg = tr('eCodeBad'); return render(); }
   fails = { n: 0, until: 0 }; LS.set('fails', fails);
-  ST.user = { id: u.id, lv: u.lv }; ST.prop = LX.p; ST.tab = 'home'; LX.msg = ''; saveUI(); log('login'); render(); scrollTo(0, 0);
+  ST.user = { id: u.id, lv: u.lv }; ST.prop = LX.p; ST.tab = tabsFor()[0][0]; LX.msg = ''; saveUI(); log('login'); render(); scrollTo(0, 0); hrWarm();
 }
 A.logout = () => { if (GS && Sync.tok) { const n = Sync.pending(); if (n && !Sync.sure) { Sync.sure = 1; setTimeout(() => { Sync.sure = 0; }, 6000); PK.forEach(p => Sync.flush(p)); return toast(tr('eUnsent', n), 'bad'); } Sync.forget(); } closeDlg(); LX = { p: ST.prop, msg: '' }; ST.user = null; FM = null; AU = {}; DL = {}; hrForget(); CH.msgs = []; Object.assign(DF, { q: '', cat: '', d: '', ph: '', type: '' }); FBN = { kind: 'bug', tx: '', ph: '' }; saveUI(); render(); };
-A.prop = p => { if (p === ST.prop || !can('area')) return; ST.prop = p; FM = null; AU = {}; closeDlg(); saveUI(); render(); scrollTo(0, 0); };
+A.prop = p => { if (p === ST.prop || !both()) return; ST.prop = p; FM = null; AU = {}; closeDlg(); saveUI(); render(); scrollTo(0, 0); hrWarm(); };
 
 /* ---------- frame ---------- */
 const TABS = [['home', 'home'], ['checks', 'checklist'], ['dash', 'chart-bar', 'mgr'], ['sop', 'clipboard-check'], ['docs', 'files'], ['staff', 'calendar-week'], ['hr', 'users'], ['fb', 'message-report'], ['stats', 'report-analytics', 'mgr']];
-const tabsFor = () => TABS.filter(x => !x[2] || can(x[2]));
+/** HR works with people only, so it skips the daily checks. */
+const tabsFor = () => ST.user.lv === 'hr' ? ['hr', 'staff', 'docs', 'fb'].map(k => TABS.find(x => x[0] === k)) : TABS.filter(x => x[0] === 'hr' ? isHr() : !x[2] || can(x[2]));
+const phoneTabs = () => ST.user.lv === 'hr' ? ['hr', 'staff', 'docs', 'fb'] : ['home', 'checks', 'sop', 'staff'];
+/** Weeks of this property that wait for HR, or that came back to the manager. */
+const schTodo = p => Object.entries(db(p).appr).filter(([w, x]) => w >= addD(today(), -7) && (isHr() ? x.st === 'sent' : can('mgr') && x.st === 'back'));
 function badge(k) {
   if (k === 'checks') return lanes(ST.prop).bad.length;
   if (k === 'sop' && can('mgr')) return db().audits.filter(a => a.st === 'submitted').length;
   if (k === 'sop') return db().audits.filter(a => a.st === 'returned' && a.by === ST.user.id).length;
-  if (k === 'hr' && can('mgr')) return hWaiting().length;
-  if (k === 'staff' && can('mgr')) return Object.entries(db().appr).filter(([w, x]) => x.st === 'sent' && w >= addD(today(), -7)).length;
+  if (k === 'hr') return hWaiting().length;
+  if (k === 'staff') return schTodo(ST.prop).length;
   if (k === 'fb' && can('area')) return db().fb.filter(x => x.st === 'open').length;
   return 0;
 }
 function shell() {
   const tb = tabsFor(), b = k => { const n = badge(k); return n ? `<i class="bn">${n}</i>` : ''; }, u = WHO[ST.user.id], L3 = lanes(ST.prop), nB = L3.bad.length + L3.follow.length;
-  const phone = ['home', 'checks', 'sop', 'staff'];
-  return `<header class="top"><div class="w topin"><button type="button" class="hl" data-a="go" data-x="home" aria-label="${esc(PROPS[ST.prop].full)}">${headLogo(ST.prop)}</button>
-    ${can('area') ? `<div class="seg props" role="group" aria-label="${t('property')}">${PK.map(p => `<button type="button" data-a="prop" data-x="${p}" aria-pressed="${p === ST.prop}">${mark(p, 'pm')}<span>${esc(PROPS[p].name)}</span></button>`).join('')}</div>` : ''}
+  const phone = phoneTabs();
+  return `<header class="top"><div class="w topin"><button type="button" class="hl" data-a="go" data-x="${tb[0][0]}" aria-label="${esc(PROPS[ST.prop].full)}">${headLogo(ST.prop)}</button>
+    ${both() ? `<div class="seg props" role="group" aria-label="${t('property')}">${PK.map(p => `<button type="button" data-a="prop" data-x="${p}" aria-pressed="${p === ST.prop}">${mark(p, 'pm')}<span>${esc(PROPS[p].name)}</span></button>`).join('')}</div>` : ''}
     <div class="tr">${langSeg()}${btn('bell', '', ic('bell') + (nB ? `<i class="bn">${nB}</i>` : ''), 'ib bell', `aria-label="${t('alerts')}"`)}<div class="who"><b>${h(u.n)}</b><span>${h(LEVELS[u.lv])}</span></div>${btn('logout', '', ic('logout'), 'ib lo', `aria-label="${t('logout')}" title="${t('logout')}"`)}</div></div>
     <nav class="w tabs" aria-label="${t('menu')}">${tb.map(([k, i]) => `<button type="button" data-a="go" data-x="${k}" ${k === ST.tab ? 'aria-current="page"' : ''}>${ic(i)}<span>${t('tab_' + k)}</span>${b(k)}</button>`).join('')}</nav></header>
   <main id="main"></main>
@@ -101,12 +105,12 @@ function shell() {
   <nav class="bot" aria-label="${t('menu')}">${phone.map(k => { const x = TABS.find(y => y[0] === k); return `<button type="button" data-a="go" data-x="${k}" ${k === ST.tab ? 'aria-current="page"' : ''}>${ic(x[1])}<span>${t('tab_' + k)}</span>${b(k)}</button>`; }).join('')}<button type="button" data-a="more" data-x="" ${phone.includes(ST.tab) ? '' : 'aria-current="page"'}>${ic('dots')}<span>${t('more')}</span></button></nav>
   <div id="off" class="off" hidden>${ic('wifi-off')}<span></span></div>`;
 }
-A.more = () => dlg(t('menu'), `<div class="mlist">${tabsFor().filter(x => !['home', 'checks', 'sop', 'staff'].includes(x[0])).map(([k, i]) => btn('go', k, ic(i) + `<span>${t('tab_' + k)}</span>` + ic('chevron-right'), 'mi')).join('')}${btn('logout', '', ic('logout') + `<span>${t('logout')}</span>`, 'mi')}</div><p class="mut">${h(WHO[ST.user.id].n)} · ${h(LEVELS[ST.user.lv])}</p>`);
+A.more = () => dlg(t('menu'), `<div class="mlist">${tabsFor().filter(x => !phoneTabs().includes(x[0])).map(([k, i]) => btn('go', k, ic(i) + `<span>${t('tab_' + k)}</span>` + ic('chevron-right'), 'mi')).join('')}${btn('logout', '', ic('logout') + `<span>${t('logout')}</span>`, 'mi')}</div><p class="mut">${h(WHO[ST.user.id].n)} · ${h(LEVELS[ST.user.lv])}</p>`);
 function draw() { const m = $('main'); if (m) m.innerHTML = (VIEW[ST.tab] || VIEW.home)(); m?.querySelectorAll('canvas[data-sig]').forEach(sigInit); netBar(); }
 function render() {
   document.documentElement.lang = ST.lang; document.body.dataset.p = ST.user ? ST.prop : LX.p; document.body.dataset.v = ST.user ? ST.tab : 'login';
   if (ST.user && !USERS[Object.keys(USERS).find(c => USERS[c].id === ST.user.id)]) ST.user = null;
-  if (ST.user && !tabsFor().some(x => x[0] === ST.tab)) ST.tab = 'home';
+  if (ST.user && !tabsFor().some(x => x[0] === ST.tab)) ST.tab = tabsFor()[0][0];
   document.title = ST.user ? tr('tab_' + ST.tab) + ' · ' + PROPS[ST.prop].name : tr('appName');
   if (KIO.on || ME.on) { document.body.dataset.p = ST.prop; document.body.dataset.v = 'self'; document.title = tr(KIO.on ? 'kioT' : 'meTitle') + ' · ' + PROPS[ST.prop].name; }
   $('root').innerHTML = KIO.on ? kioView() : ME.on ? meView() : ST.user ? shell() : loginView();
@@ -134,14 +138,15 @@ function lanes(p) {
   if (lo.length) follow.push({ i: 'package', tt: t('lowN', lo.length), ts: lo.slice(0, 3).map(i => h(i.n)).join(' · '), a: 'tool', x: 'purchase' });
   const rp = D.repairs.filter(x => x.st !== 'done');
   if (rp.length) follow.push({ i: 'tool', tt: t('repN', rp.length), ts: t('oldest', dur(Math.max(...rp.map(x => minsSince(x.at))))), a: 'tool', x: 'repair' });
-  const wk = Object.entries(D.appr).filter(([k, x]) => k >= addD(d, -7) && (can('mgr') ? x.st === 'sent' : x.st === 'back' && x.by === ST.user.id)), hw = can('mgr') && HR[p] ? hWaiting().length : 0;
-  if (wk.length) follow.push({ i: 'calendar-week', tt: t(can('mgr') ? 'schAskN' : 'schBackN', wk.length), ts: wk.map(([k]) => fds(k) + ' – ' + fds(addD(k, 6))).join(' · '), a: 'schSee', x: wk[0][0] });
+  const wk = schTodo(p), hw = isHr() && HR[p] ? hWaiting(p).length : 0;
+  if (wk.length) follow.push({ i: 'calendar-week', tt: t(isHr() ? 'schAskN' : 'schBackN', wk.length), ts: wk.map(([k]) => fds(k) + ' – ' + fds(addD(k, 6))).join(' · '), a: 'schSee', x: wk[0][0] });
   if (hw && p === ST.prop) follow.push({ i: 'users', tt: t('hWaitN', hw), ts: t('hWaitNs'), a: 'hrGo', x: 'now' });
   const sub = D.audits.filter(a => a.st === 'submitted'), ret = D.audits.filter(a => a.st === 'returned'), fo = D.audits.filter(a => a.follow && a.follow < d && !D.audits.some(b => b.staff === a.staff && b.d > a.d));
   if (sub.length && can('mgr')) follow.push({ i: 'clipboard-check', tt: t('subN', sub.length), ts: sub.slice(0, 3).map(a => esc(nm(a.staff))).join(' · '), a: 'sopTab', x: 'queue' });
   if (ret.length) follow.push({ i: 'arrow-left', tt: t('retN', ret.length), ts: ret.map(a => esc(nm(a.staff))).join(' · '), a: 'sopTab', x: 'eval' });
   if (fo.length) follow.push({ i: 'refresh', tt: t('foN', fo.length), ts: fo.slice(0, 3).map(a => esc(nm(a.staff))).join(' · '), a: 'sopTab', x: 'stats' });
   if (!D.pub[addD(d, 1)]) follow.push({ i: 'calendar-week', tt: t('schedNo'), ts: t('schedNoS'), a: 'go', x: 'staff' });
+  if (ST.user.lv === 'hr') return { bad: [], soon: [], follow: follow.filter(x => x.i === 'calendar-week' || x.a === 'hrGo') };
   bad.sort((a, b) => b.w - a.w); soon.sort((a, b) => a.w - b.w); return { bad, soon, follow };
 }
 const li = x => `<button type="button" class="li" data-a="${x.a}" data-x="${esc(x.x)}">${ic(x.i)}<span><b>${x.tt}</b><small>${x.ts}</small></span>${ic('chevron-right', 'go')}</button>`;

@@ -17,6 +17,7 @@ const START = {
     { id: 'u1', lv: 'owner', place: 'all', n: ['เจ้าของ', 'ເຈົ້າຂອງ', 'Owner'] }, { id: 'u2', lv: 'area', place: 'all', n: ['ผู้จัดการพื้นที่', 'ຜູ້ຈັດການເຂດ', 'Area manager'] },
     { id: 'u3', lv: 'mgr', place: 'davoni', n: ['ผู้จัดการ Davoni', 'ຜູ້ຈັດການ Davoni', 'Davoni manager'] }, { id: 'u4', lv: 'mgr', place: 'namkhan', n: ['ผู้จัดการ Namkhan', 'ຜູ້ຈັດການ Namkhan', 'Namkhan manager'] },
     { id: 'u5', lv: 'sup', place: 'davoni', n: ['หัวหน้าแผนก Davoni', 'ຫົວໜ້າພະແນກ Davoni', 'Davoni supervisor'] }, { id: 'u6', lv: 'sup', place: 'namkhan', n: ['หัวหน้าแผนก Namkhan', 'ຫົວໜ້າພະແນກ Namkhan', 'Namkhan supervisor'] },
+    { id: 'u7', lv: 'hr', place: 'all', n: ['ฝ่ายบุคคล', 'ຝ່າຍບຸກຄະລາກອນ', 'HR'] },
   ],
   staff, stock: D.STOCK.map(({ k, u, min, par, price, d, sup, n, only }) => ({ k, u, min, par, price, d, sup, n, only })),
   rooms: D.PK.flatMap(p => D.PROPS[p].rooms.map(r => [p, r])),
