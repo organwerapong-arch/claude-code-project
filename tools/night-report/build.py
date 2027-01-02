@@ -9,13 +9,16 @@ J = json.load(open(data, encoding='utf-8'))
 D = dt.date
 TYPE = {'STD': 'ສະແຕນດາດ\nStandard', 'FAM': 'ຫ້ອງຄອບຄົວ\nFamily room', 'TRB': 'ຫ້ອງ 3 ຕຽງ\nTriple room'}
 DAY = D.fromisoformat(J['date']); NEXT = DAY + dt.timedelta(days=1); dmy = lambda d: f'{d.day}/{d.month}/{d.year}'
-G = []
-for g in sorted(J['guests'], key=lambda g: int(g['room'])):
-    ci, co = D.fromisoformat(g['in']), D.fromisoformat(g['out'])
-    assert ci <= DAY and g['type'] in TYPE and g['adults'] >= 0 and g['children'] >= 0, g
-    G.append((g['name'] + ('\n' + g['en'] if g.get('en') else ''), int(g['room']), TYPE[g['type']], g['adults'], g['children'], ci, co, g['via']))
-assert len({g[1] for g in G}) == len(G), 'one room twice'
-N = max(13, len(G)); F0 = 6; L0 = F0 + N - 1
+def load(key, ok):
+    rows = []
+    for g in sorted(J.get(key, []), key=lambda g: int(g['room'])):
+        ci, co = D.fromisoformat(g['in']), D.fromisoformat(g['out'])
+        assert ok(ci) and g['type'] in TYPE and g['adults'] >= 0 and g['children'] >= 0, g
+        rows.append((g['name'] + ('\n' + g['en'] if g.get('en') else ''), int(g['room']), TYPE[g['type']], g['adults'], g['children'], ci, co, g['via']))
+    assert len({g[1] for g in rows}) == len(rows), 'one room twice'
+    return rows
+G = load('guests', lambda ci: ci <= DAY); ARR = load('arrivals', lambda ci: ci == NEXT)
+N = max(13, len(G), len(ARR)); F0 = 6; L0 = F0 + N - 1
 fill = lambda c: PatternFill('solid', fgColor=c)
 thin = Side(style='thin', color='000000'); box = Border(left=thin, right=thin, top=thin, bottom=thin)
 C = Alignment(horizontal='center', vertical='center', wrap_text=True); LFT = Alignment(horizontal='left', vertical='center', wrap_text=True)
@@ -79,12 +82,15 @@ for rr in range(s, s + 4):
         if rr == s: x.fill = fill('B4C6E7')
         if rr == s + 3: x.fill = fill('FFE699')
 # to check
+def notes(ws, q, title, items):
+    chk = [title] + [f'{i}) {x["lo"]}\n    {x["en"]}' for i, x in enumerate(items, 1)] if items else []
+    for k, t in enumerate(chk):
+        rr = q + k; ws.merge_cells(f'A{rr}:L{rr}'); x = ws[f'A{rr}']; x.value = t; x.alignment = LFT; x.font = f(bold=k == 0, color='C00000' if k == 0 else '000000'); ws.row_dimensions[rr].height = 36 if k else 22
+        for c in range(1, 13): ws.cell(rr, c).fill = fill('FDECEA'); ws.cell(rr, c).border = Border(left=thin if c == 1 else None, right=thin if c == 12 else None, top=thin if k == 0 else None, bottom=thin if k == len(chk) - 1 else None)
+    return len(chk)
 q = s + 5
-chk = ['ກະລຸນາກວດຄືນ / Please check'] + [f'{i}) {x["lo"]}\n    {x["en"]}' for i, x in enumerate(J.get('checks', []), 1)] if J.get('checks') else []
-for k, t in enumerate(chk):
-    rr = q + k; a.merge_cells(f'A{rr}:L{rr}'); x = a[f'A{rr}']; x.value = t; x.alignment = LFT; x.font = f(bold=k == 0, color='C00000' if k == 0 else '000000'); a.row_dimensions[rr].height = 36 if k else 22
-    for c in range(1, 13): a.cell(rr, c).fill = fill('FDECEA'); a.cell(rr, c).border = Border(left=thin if c == 1 else None, right=thin if c == 12 else None, top=thin if k == 0 else None, bottom=thin if k == len(chk) - 1 else None)
-z = q + len(chk) + (1 if chk else 0)
+chk = notes(a, q, 'ກະລຸນາກວດຄືນ / Please check', J.get('checks', []))
+z = q + chk + (1 if chk else 0)
 a[f'A{z}'] = 'ຊື່ພາສາອັງກິດພາຍໃຕ້ຊື່ລາວ ຂຽນຕາມສຽງ / English spellings under Lao names are by sound. ແກ້ຊື່ ຫ້ອງ ຈຳນວນຄົນ ຫຼື ວັນທີ ແລ້ວຍອດລວມຈະປ່ຽນເອງ / Totals update when names, rooms, guests or dates are edited.'
 a[f'A{z}'].font = f(size=9, color='595959')
 a.print_area = f'A1:L{z}'
@@ -97,5 +103,20 @@ for r in range(F0, L0 + 1):
     calc(b, r, '$H$2'); b[f'K{r}'] = f'=IF(C{r}="","","ເຊັກເອົ້າ"&CHAR(10)&"Check-out")'
     b.row_dimensions[r].height = 36 if r < F0 + len(dep) else 20
 b.print_area = f'A1:L{T2}'
+if 'arrivals' in J:
+    c3 = wb.create_sheet(f'Arrivals {NEXT.day}-{NEXT.month}')
+    T3 = base(c3, 'ແຂກເຂົ້າ / Arrivals :', SRC, f"='{IN}'!H2+1")
+    first = NEXT + dt.timedelta(days=1)
+    c3['L5'] = f'ອາຫານເຊົ້າ ເລີ່ມ {first.day}/{first.month}\nBreakfast from {first.day}/{first.month}'
+    for i, g in enumerate(ARR):
+        for c, v in zip((2, 3, 4, 5, 6, 7, 8, 10), g): c3.cell(F0 + i, c, v)
+    inh = lambda test: f"COUNTIFS('{IN}'!$C${F0}:$C${L0},C{{r}},'{IN}'!$H${F0}:$H${L0},{test})"
+    for r in range(F0, L0 + 1):
+        calc(c3, r, '$H$2')
+        c3[f'K{r}'] = ('=IF(C{r}="","",IF(' + inh('">"&$H$2') + '>0,"ຫ້ອງຍັງມີແຂກຢູ່ຕໍ່"&CHAR(10)&"Room still occupied",IF(' + inh('"<="&$H$2') + '>0,"ມີແຂກອອກມື້ດຽວກັນ"&CHAR(10)&"Clean first","ເຂົ້າພັກ"&CHAR(10)&"Arrival")))').format(r=r)
+        c3.row_dimensions[r].height = 36 if r < F0 + len(ARR) else 20
+    c3.conditional_formatting.add(f'K{F0}:K{L0}', FormulaRule(formula=[f'OR(ISNUMBER(SEARCH("Clean",$K{F0})),ISNUMBER(SEARCH("occupied",$K{F0})))'], font=Font(color='FF0000', bold=True)))
+    k = notes(c3, T3 + 2, 'ໝາຍເຫດສຳລັບພະແນກຕ້ອນຮັບ / Notes for the front desk', J.get('arrival_notes', []))
+    c3.print_area = f'A1:L{T3 + 1 + k if k else T3}'
 wb.save(out)
-print(json.dumps({'rooms': len(G), 'guests': sum(g[3] + g[4] for g in G), 'departures': len(dep)}))
+print(json.dumps({'rooms': len(G), 'guests': sum(g[3] + g[4] for g in G), 'departures': len(dep), 'arrivals': len(ARR)}))

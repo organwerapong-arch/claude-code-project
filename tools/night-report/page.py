@@ -18,7 +18,7 @@ for ws in w:
             v='' if v is None else str(v); st=f'font-size:{(x.font.size or 11)*.9}pt;text-align:{x.alignment.horizontal or "left"};'
             if x.font.bold: st+='font-weight:700;'
             col=x.font.color.rgb if x.font.color and isinstance(x.font.color.rgb,str) else '00000000'
-            if c==11 and ('Staying on' in v or 'Overdue' in v): col='00FF0000'; st+='font-weight:700;'
+            if c==11 and ('Staying on' in v or 'Overdue' in v or 'Clean first' in v or 'still occupied' in v): col='00FF0000'; st+='font-weight:700;'
             st+=f'color:#{col[-6:]};'
             if x.fill.fill_type: st+=f'background:#{x.fill.fgColor.rgb[-6:]};'
             e=ws.cell(r+rs-1,c+cs-1)
