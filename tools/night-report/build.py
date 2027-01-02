@@ -89,7 +89,7 @@ def notes(ws, q, title, items):
         for c in range(1, 13): ws.cell(rr, c).fill = fill('FDECEA'); ws.cell(rr, c).border = Border(left=thin if c == 1 else None, right=thin if c == 12 else None, top=thin if k == 0 else None, bottom=thin if k == len(chk) - 1 else None)
     return len(chk)
 q = s + 5
-chk = notes(a, q, 'ກະລຸນາກວດຄືນ / Please check', J.get('checks', []))
+chk = notes(a, q, 'ໝາຍເຫດ ແລະ ສິ່ງທີ່ຕ້ອງກວດຄືນ / Notes and points to check', J.get('checks', []))
 z = q + chk + (1 if chk else 0)
 a[f'A{z}'] = 'ຊື່ພາສາອັງກິດພາຍໃຕ້ຊື່ລາວ ຂຽນຕາມສຽງ / English spellings under Lao names are by sound. ແກ້ຊື່ ຫ້ອງ ຈຳນວນຄົນ ຫຼື ວັນທີ ແລ້ວຍອດລວມຈະປ່ຽນເອງ / Totals update when names, rooms, guests or dates are edited.'
 a[f'A{z}'].font = f(size=9, color='595959')
