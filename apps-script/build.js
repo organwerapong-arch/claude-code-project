@@ -36,11 +36,11 @@ const START = {
 const head = '/* Built by apps-script/build.js. Edit apps-script/src/server.gs and js/ instead of this file. */\n';
 const code = head + read('apps-script/src/server.gs').replace(/^(const TZ = )/m, () => '/* Lists the Sheet starts with. After the first run, only the Sheet counts. */\nconst START_DATA = ' + JSON.stringify(START) + ';\nconst TZ = ') + '\n' + read('js/merge.js') + '\n' + read('js/hr-core.js');
 
-let page = read('index.html').replace(/<meta name="(claude:search|viewport)"[^>]*>\n/g, '');
+let page = read('index.html').replace(/<meta name="(claude:search|viewport|mobile-web-app-capable)"[^>]*>\n|<link rel="(icon|apple-touch-icon)"[^>]*>\n/g, '');
 page = page.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_m, f) => '<style>\n' + read(f) + '</style>').replace(/<script src="(js\/[^"]+)"><\/script>/g, (_m, f) => '<script>\n' + read(f) + '</script>');
 /* Apps Script serves one HTML file, and "//" inside script text has been cut as a comment by its page service. */
 const js = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('');
-if (/(src|href)="(css|js)\//.test(page)) throw new Error('A file was not put inside the page');
+if (/(src|href)="(css|js|img)\//.test(page)) throw new Error('A file was not put inside the page');
 if (js.includes('//') || /<\/?script/i.test(js)) throw new Error('Script text contains // or a script tag');
 const all = code + '\n/* The page, one string for each line. */\nconst PAGE = [\n' + page.split('\n').map(x => JSON.stringify(x)).join(',\n') + '\n].join("\\n");\nconst page_ = () => PAGE;\n';
 if (vm.runInNewContext(all + ';PAGE', {}) !== page) throw new Error('The page did not survive packing');

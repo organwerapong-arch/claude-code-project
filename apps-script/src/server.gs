@@ -7,6 +7,7 @@
  */
 const TZ = 'Asia/Vientiane';
 const APP_NAME = 'Davoni & Namkhan Workspace';
+const ICON = 'https://raw.githubusercontent.com/organwerapong-arch/claude-code-project/main/img/icon-192.png';
 const SIGN_IN_HOURS = 16;
 const PLACES = ['davoni', 'namkhan'];
 const RANKS = { sup: 1, hr: 1, mgr: 2, area: 3, owner: 4 };   /* HR stands beside the ladder: what it may do is asked with HRC.isHr() */
@@ -37,7 +38,10 @@ const STAFF_DAYS = 60, KIOSK_DAYS = 365;   /* how long a person's own phone, and
 /* ================= the page ================= */
 function doGet() {
   if (!props_().getProperty('SHEET_ID')) setup(); else if (conf_('ROLES') !== '2') { try { addHr_(); } catch (e) { console.error(e); } }
-  return HtmlService.createHtmlOutput(page_()).setTitle(APP_NAME).addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  const out = HtmlService.createHtmlOutput(page_()).setTitle(APP_NAME).addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  /* For the home screen of a phone: our icon, and no address bar. If Google refuses one of these, the app still opens. */
+  [() => out.setFaviconUrl(ICON), () => out.addMetaTag('mobile-web-app-capable', 'yes'), () => out.addMetaTag('apple-mobile-web-app-capable', 'yes')].forEach(f => { try { f(); } catch (e) { console.error(e); } });
+  return out;
 }
 
 /* ================= first run ================= */

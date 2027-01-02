@@ -56,6 +56,7 @@ function loginView() {
       ${field(t('code'), `<input id="code" type="password" inputmode="numeric" autocomplete="off" placeholder="${t('codePh')}">`)}
       ${LX.msg ? `<p class="em" role="alert">${esc(LX.msg)}</p>` : ''}
       <button class="btn pri big" type="submit" ${LX.busy ? 'disabled' : ''}>${t(LX.busy ? 'signingIn' : 'signIn')}</button>
+      ${phoneBtn('btn outb inst')}
       ${GS ? '' : `<div class="ldemo"><span>${t('demoPick')}</span>${Object.entries(USERS).map(([c, u]) => btn('demo', c, `<b>${h(LEVELS[u.lv])}</b><i>${c}</i>`, 'dchip')).join('')}${btn('demoMe', '', `<b>${t('meStaff')}</b>`, 'dchip')}${btn('demoKio', '', `<b>${t('kioShort')}</b>`, 'dchip')}</div>`}</form></div>`;
 }
 const langSeg = () => `<div class="seg lang" role="group" aria-label="${t('language')}">${[['lo', 'ລາວ'], ['th', 'ไทย'], ['en', 'EN']].map(([k, n]) => `<button type="button" lang="${k}" data-a="lang" data-x="${k}" aria-pressed="${k === ST.lang}">${n}</button>`).join('')}</div>`;
@@ -105,7 +106,7 @@ function shell() {
   <nav class="bot" aria-label="${t('menu')}">${phone.map(k => { const x = TABS.find(y => y[0] === k); return `<button type="button" data-a="go" data-x="${k}" ${k === ST.tab ? 'aria-current="page"' : ''}>${ic(x[1])}<span>${t('tab_' + k)}</span>${b(k)}</button>`; }).join('')}<button type="button" data-a="more" data-x="" ${phone.includes(ST.tab) ? '' : 'aria-current="page"'}>${ic('dots')}<span>${t('more')}</span></button></nav>
   <div id="off" class="off" hidden>${ic('wifi-off')}<span></span></div>`;
 }
-A.more = () => dlg(t('menu'), `<div class="mlist">${tabsFor().filter(x => !phoneTabs().includes(x[0])).map(([k, i]) => btn('go', k, ic(i) + `<span>${t('tab_' + k)}</span>` + ic('chevron-right'), 'mi')).join('')}${btn('logout', '', ic('logout') + `<span>${t('logout')}</span>`, 'mi')}</div><p class="mut">${h(WHO[ST.user.id].n)} · ${h(LEVELS[ST.user.lv])}</p>`);
+A.more = () => dlg(t('menu'), `<div class="mlist">${tabsFor().filter(x => !phoneTabs().includes(x[0])).map(([k, i]) => btn('go', k, ic(i) + `<span>${t('tab_' + k)}</span>` + ic('chevron-right'), 'mi')).join('')}${phoneBtn('mi')}${btn('logout', '', ic('logout') + `<span>${t('logout')}</span>`, 'mi')}</div><p class="mut">${h(WHO[ST.user.id].n)} · ${h(LEVELS[ST.user.lv])}</p>`);
 function draw() { const m = $('main'); if (m) m.innerHTML = (VIEW[ST.tab] || VIEW.home)(); m?.querySelectorAll('canvas[data-sig]').forEach(sigInit); netBar(); }
 function render() {
   document.documentElement.lang = ST.lang; document.body.dataset.p = ST.user ? ST.prop : LX.p; document.body.dataset.v = ST.user ? ST.tab : 'login';
