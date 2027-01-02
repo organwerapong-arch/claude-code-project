@@ -215,6 +215,7 @@ docs(`
 @hk04;SOP-HK-03;sop;hk;sup;2
 ผ้าและงานซักรีด|ຜ້າ ແລະ ວຽກຊັກລີດ|Linen and laundry
 ~ผ้าสะอาด ไม่ปนกับผ้าใช้แล้ว และนับได้ครบ|ຜ້າສະອາດ ບໍ່ປົນກັບຜ້າໃຊ້ແລ້ວ ແລະ ນັບໄດ້ຄົບ|Linen is clean, never mixed with used linen, and can be counted
+#ผ้าของโรงแรม|ຜ້າຂອງໂຮງແຮມ|Hotel linen
 -ใส่ถุงมือเก็บผ้าใช้แล้ว ไม่สะบัด ไม่วางบนพื้น ไม่กอดติดตัว|ໃສ່ຖົງມືເກັບຜ້າໃຊ້ແລ້ວ ບໍ່ສະບັດ ບໍ່ວາງເທິງພື້ນ ບໍ່ກອດຕິດໂຕ|Wear gloves for used linen. Do not shake it, put it on the floor or hold it against your body
 *ผ้าสะอาดและผ้าใช้แล้วแยกรถเข็น แยกชั้น และแยกห้อง|ຜ້າສະອາດ ແລະ ຜ້າໃຊ້ແລ້ວແຍກລົດເຂັນ ແຍກຊັ້ນ ແລະ ແຍກຫ້ອງ|Keep clean and used linen on separate trolleys, shelves and rooms
 *ผ้าเปื้อนเลือดหรืออาเจียน ใส่ถุงแยก ติดป้าย และซักแยก|ຜ້າເປື້ອນເລືອດ ຫຼື ຮາກ ໃສ່ຖົງແຍກ ຕິດປ້າຍ ແລະ ຊັກແຍກ|Bag and label linen with blood or vomit, and wash it separately
