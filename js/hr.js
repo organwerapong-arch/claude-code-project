@@ -64,7 +64,7 @@ const mNav = () => { const ym = hYm(), P = HRC.period(hC(), ym); return `<div cl
 A.hYm = n => { HV.ym = HRC.addM(hYm(), +n); redraw(); hrLoad(ST.prop, HV.ym).then(() => redraw()); };
 
 /* ---------- page ---------- */
-const HTABS = ['now', 'emp', 'time', 'leave', 'ot', 'pay', 'set'], HVIEW = {};
+const HTABS = ['now', 'emp', 'time', 'leave', 'ot', 'pay', 'docs', 'set'], HVIEW = {};
 VIEW.hr = () => {
   const p = ST.prop, H = HR[p];
   if (!H) { if (!HV.err) { if (!HV.going) { HV.going = 1; hrLoad(p).then(() => { HV.going = 0; if (ST.user && ST.tab === 'hr') redraw(); }); } return `<div class="w pg"><div class="ph"><h1>${t('hrT')}</h1></div><p class="empty" role="status">${ic('refresh')}<span>${t('loading')}</span></p></div>`; } const e = HV.err; return `<div class="w pg"><div class="ph"><h1>${t('hrT')}</h1></div><p class="tip bad">${ic('wifi-off')}<span>${esc(hrWhy({ code: e }))}</span>${btn('hrAgain', '', ic('refresh') + t('tryAgain'), 'btn')}</p></div>`; }

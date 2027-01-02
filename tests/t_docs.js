@@ -6,15 +6,19 @@ const { start, ok } = require('./lib.js');
     const out = [], TH = /[\u0e00-\u0e7f]/, LO = /[\u0e80-\u0eff]/, ids = new Set(), nos = new Set(DOCS.map(d => d.no));
     const ck = (d, a) => { if (!a) return; const one = a.length === 1 && !TH.test(a[0]) && !LO.test(a[0]); if (!one && (a.length !== 3 || a.some(x => !x.trim()) || LO.test(a[0]) || TH.test(a[1]) || TH.test(a[2]) || LO.test(a[2]))) out.push(d.id + ': ' + a.join('|').slice(0, 90)); };
     DOCS.forEach(d => {
-      if (ids.has(d.id)) out.push('twice ' + d.id); ids.add(d.id); if (!DTYPES[d.type] || !CATS[d.cat] || d.d !== 'all' && !DEPT[d.d] || !RANK[d.acc] || !PHASES[d.ph] || !/^[A-Z]{3}-[A-Z]{2,4}-\d\d$/.test(d.no)) out.push('head ' + d.id);
+      if (ids.has(d.id)) out.push('twice ' + d.id); ids.add(d.id); if (!DTYPES[d.type] || !CATS[d.cat] || d.d !== 'all' && !DEPT[d.d] || !RANK[d.acc] || !PHASES[d.ph] || !/^[A-Z]{3}-[A-Z]{2,4}-\d\d$/.test(d.no) || (d.cat === 'hr' || d.g) && !HRG[d.g]) out.push('head ' + d.id);
       ck(d, d.n); ck(d, d.why); d.parts.forEach(x => { ck(d, x.x); (x.cols || []).forEach(c => ck(d, c)); (x.l || []).forEach(c => ck(d, c)); (x.rows || []).forEach(r => { if (r.length !== x.cols.length) out.push(d.id + ' cells ' + r[0][0]); r.forEach(c => ck(d, c)); }); });
       (JSON.stringify(d).match(/(SOP|FRM|POL|PLN|GDE)-[A-Z]{2,4}-\d\d/g) || []).forEach(r => { if (!nos.has(r)) out.push(d.id + ' names ' + r); });
       if (!d.parts.some(x => '-*?^='.includes(x.t))) out.push('empty ' + d.id);
-    }); if (nos.size !== DOCS.length) out.push('a number is used twice'); if (DOCS.length < 55) out.push('only ' + DOCS.length); return out;
+    }); if (nos.size !== DOCS.length) out.push('a number is used twice'); if (DOCS.length < 102) out.push('only ' + DOCS.length); return out;
   }); ok(!bad.length, 'texts: ' + bad.slice(0, 5).join(' / '));
   /* Limits that the daily checks use must be the ones the documents teach. */
   const has = (id, re) => ev(([i, r]) => new RegExp(r).test(docText(DOCS.find(d => d.id === i), 2)), [id, re]), lim = k => ev(x => { for (const f of Object.values(FORMS)) { const u = (f.units || []).find(y => y.k === x); if (u) return [u.min, u.max]; } }, k);
   ok(String(await lim('p1')) === '7.2,7.6' && await has('pool01', '7\\.2-7\\.6') && String(await lim('p2')) === '1,3' && await has('pool01', '1-3 ppm') && String(await lim('e1')) === '60,70' && await has('eng03', '60°C or above'), 'pool and hot water limits agree');
+
+  /* The HR policies must teach the same figures as the rules the app counts with. */
+  const D = await ev(() => HRC.DEF), days = k => D.lt.find(x => x.k === k).days;
+  for (const [id, re, m] of [['hr23', `Annual leave · ${days('annual')} days`, 'annual leave'], ['hr23', `Sick leave · ${days('sick')} days`, 'sick leave'], ['hr23', `funeral · ${days('personal')} days`, 'personal leave'], ['hr23', `Maternity leave · ${days('maternity')} days`, 'maternity leave'], ['hr24', `${D.otDay} hours a day and ${D.otMonth} hours a month`, 'overtime limits'], ['hr24', `full ${D.otStep} minutes`, 'overtime steps'], ['hr24', `${D.rate.w1}%[^]*${D.rate.w2}%[^]*${D.rate.h1}%[^]*${D.rate.h2}%[^]*${D.rate.h3}%`, 'overtime rates'], ['hr29', `${D.night}% more`, 'night pay'], ['hr29', `${D.ss.me}% from you and ${D.ss.er}% more[^]*${D.ss.cap.toLocaleString('en')} kip`, 'social security'], ['hr22', `${D.hours} hours a day and ${D.week} hours a week`, 'working time'], ['hr50', `pay / ${D.days}`, 'daily pay']]) ok(await has(id, re), 'same as the rules: ' + m);
 
   await p.login('namkhan', '1001'); await p.act('go', 'docs'); ok(await p.locator('.doc').count() === await ev(() => DOCS.length), 'owner sees them all');
   const top = q => ev(x => { const l = docHits(docsOf(ST.prop).filter(lvSee), x, 0); return l.slice(0, 3).map(d => d.id).join(); }, q);
@@ -41,13 +45,23 @@ const { start, ok } = require('./lib.js');
   await ev(() => { A.chat(); ask('ปลุกแขกไม่มีคนรับสาย'); }); const an = await p.locator('#msgs .bot p').last().innerText(); ok(an.split('\n').length <= 5 && /•/.test(an) && an.length < 900, 'short answer: ' + an.slice(0, 80));
   await p.setViewportSize({ width: 360, height: 740 }); ok(await ev(() => { const m = $('msgs'), w = m.getBoundingClientRect().width; return [...m.querySelectorAll('.m.bot')].every(e => getComputedStyle(e).position === 'static') && m.querySelector('.bot p').getBoundingClientRect().width > w * .6; }), 'answers use the width of a phone'); await p.setViewportSize({ width: 1100, height: 850 }); await p.act('close');
 
+  /* The HR documents tab: for HR and the owner, grouped, searchable, printed by group. */
+  await p.act('go', 'hr'); await p.act('hrTab', 'docs'); const nHr = await ev(() => DOCS.filter(d => d.g).length); ok(await p.locator('#hrdocs .doc').count() === nHr && await p.locator('#hrdocs .dgr').count() === 9, 'every HR document, in nine groups');
+  for (const [q, id] of [['ใบเตือน', 'hr39'], ['ພະນັກງານລາອອກ', 'hr46'], ['employment contract', 'hr15'], ['ทำเงินเดือน', 'hr28'], ['ตั้งครรภ์', 'hr43'], ['หนังสือรับรอง', 'hr32'], ['work permit', 'hr21'], ['ใบสมัครงาน', 'hr12']]) { await p.locator('#hdq').fill(q); const g = await p.locator('#hrdocs .doc').first().getAttribute('data-x'); ok(g === id, q + ' → ' + g); } await p.locator('#hdq').fill('');
+  await p.act('hrSet', 'hire'); ok(await ev(() => $('print').querySelectorAll('.one').length === DOCS.filter(d => d.g === 'hire').length), 'prints one group'); await ev(() => A.hrSet('')); ok(await ev(() => $('print').querySelectorAll('.one').length === DOCS.filter(d => d.g).length), 'prints them all');
+  await p.act('docOpen', 'hr15'); ok(/ตรวจก่อนใช้ครั้งแรก/.test(await p.locator('#dlg .fhr').innerText()), 'HR reads the note on the contract'); await p.act('docOne', 'hr15'); ok(await ev(() => { const P = $('print'), x = P.innerText; return !/ตรวจก่อนใช้ครั้งแรก/.test(x) && /สัญญาจ้างงาน/.test(x) && /Employer/.test(x) && !!P.querySelector('.keep .sgn') && P.querySelectorAll('.bx>s').length === 2; }), 'but it is not on the paper that is signed');
+  ok(await ev(() => !db().log.some(x => x.a === 'doc' && x.x === 'hr15')), 'who opened an HR-only document is not in the usage list');
+  await p.act('close');
+  await p.act('go', 'docs'); await p.locator('#dcat').selectOption('hr'); ok(await p.locator('.dgr').count() === 9 && await p.locator('.doc').count() === await ev(() => DOCS.filter(d => d.cat === 'hr').length), 'also in the documents tab'); await p.act('docClr');
+
   /* Hidden and managers' documents. */
   await ev(() => { db().docs.hk03 = { cat: 'ops', acc: 'sup', ph: 2, arch: 1, note: 'hid-note' }; db().docs.hk04 = { cat: 'sop', acc: 'mgr', ph: 2, arch: 0, note: 'mgr-note' }; commit(); });
   const seen = who => ev(w => { const u = ST.user; ST.user = { ...USERS[w] }; const l = docsOf(ST.prop).filter(lvSee).map(d => d.id); ST.user = u; return l; }, who);
-  let l = await seen(4004); ok(!l.includes('hk03') && !l.includes('hk04') && !l.includes('hr01') && !l.includes('own01') && l.includes('hk01'), 'head of department'); l = await seen(3003); ok(!l.includes('hk03') && l.includes('hk04') && l.includes('hr01') && !l.includes('own01'), 'manager'); l = await seen(5005); ok(l.includes('hr01') && !l.includes('own01'), 'HR');
+  let l = await seen(5005); ok(l.includes('hr15') && l.includes('hr13'), 'HR sees the HR-only documents'); for (const w of [2002, 3003, 4004]) { l = await seen(w); ok(!l.some(x => ['hr15', 'hr28', 'hr49', 'hr52'].includes(x)) && l.includes('hr37') && l.includes('hr13') === (w !== 4004), 'HR-only documents stay with HR: ' + w); }
+  l = await seen(4004); ok(!l.includes('hk03') && !l.includes('hk04') && !l.includes('hr01') && !l.includes('own01') && l.includes('hk01'), 'head of department'); l = await seen(3003); ok(!l.includes('hk03') && l.includes('hk04') && l.includes('hr01') && !l.includes('own01'), 'manager'); l = await seen(5005); ok(l.includes('hr01') && !l.includes('own01'), 'HR');
   const r = await ev(async () => { const s = STAFF.namkhan.find(x => x.d === 'hk' && !x.head); const u = ST.user; ST.user = null; await meIn('demo', s.id, 'namkhan'); return { docs: HR.namkhan.docs, me: s.id, back: !!u }; });
   ok(!/hid-note|mgr-note/.test(JSON.stringify(r.docs)) && /30 นาที/.test(JSON.stringify(r.docs)), 'notes sent to a phone: only of open documents');
-  const mine = await p.locator('[data-a=docOpen]').evaluateAll(x => x.map(e => e.dataset.x)); ok(mine.includes('hk01') && mine.includes('safe01') && !mine.some(x => ['hk03', 'hk04', 'hr01', 'own01', 'kit01', 'fo01'].includes(x)), 'own department and everyone\'s: ' + mine);
+  const mine = await p.locator('[data-a=docOpen]').evaluateAll(x => x.map(e => e.dataset.x)); ok(mine.includes('hk01') && mine.includes('safe01') && mine.includes('hr25') && !mine.some(x => ['hk03', 'hk04', 'hr15', 'hr13', 'hr01', 'own01', 'kit01', 'fo01'].includes(x)), 'own department and everyone\'s: ' + mine);
   await p.act('docOpen', 'hk01'); ok((await p.locator('#dlg').innerText()).includes('30 นาที') && await p.locator('#dlg [data-a=docEdit]').count() === 0, 'reads it with the note, cannot edit'); await p.act('docOne', 'hk01'); ok(/SOP-HK-01/.test(await ev(() => $('print').innerText)), 'and prints it'); ok(await ev(() => { closeDlg(); A.docOpen('hr01'); return !$('dlg').open; }), 'cannot open a managers\' document');
   await p.done('t_docs');
 })();

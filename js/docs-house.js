@@ -1,4 +1,4 @@
-/* Documents for every department: safety, policies, people, budget. */
+/* Documents for every department: safety, policies, budget. */
 docs(`
 @safe01;PLN-GEN-01;safe;all;sup;2
 แผนอพยพและเหตุไฟไหม้|ແຜນອົບພະຍົບ ແລະ ເຫດໄຟໄໝ້|Evacuation and fire plan
@@ -88,7 +88,7 @@ docs(`
 ?กล่องปฐมพยาบาลและ AED|ກ່ອງປະຖົມພະຍາບານ ແລະ AED|First-aid kits and AED
 %ผู้จัดการ วันที่ปรับปรุง|ຜູ້ຈັດການ ວັນທີປັບປຸງ|Manager, date updated
 
-@safe04;FRM-GEN-02;safe;all;sup;2;;1
+@safe04;FRM-GEN-02;safe;all;sup;2;;1;health
 แบบรายงานเหตุและอุบัติเหตุ|ແບບລາຍງານເຫດ ແລະ ອຸບັດຕິເຫດ|Incident and accident report
 ~เขียนภายในกะที่เกิดเหตุ เขียนเฉพาะสิ่งที่เห็น ไม่เดาและไม่โทษใคร|ຂຽນພາຍໃນກະທີ່ເກີດເຫດ ຂຽນສະເພາະສິ່ງທີ່ເຫັນ ບໍ່ເດົາ ແລະ ບໍ່ໂທດໃຜ|Write it before the shift ends. State only what was seen, without guessing or blame
 #ประเภท|ປະເພດ|Type
@@ -101,7 +101,7 @@ docs(`
 #รายละเอียด|ລາຍລະອຽດ|Details
 ?วันที่ เวลา และสถานที่|ວັນທີ ເວລາ ແລະ ສະຖານທີ່|Date, time and place
 ?ชื่อผู้เกี่ยวข้อง เลขห้องหรือแผนก และเบอร์โทร|ຊື່ຜູ້ກ່ຽວຂ້ອງ ເລກຫ້ອງ ຫຼື ພະແນກ ແລະ ເບີໂທ|People involved, room or department, and phone
-?เกิดอะไรขึ้น ตามลำดับเวลา|ເກີດຫຍັງຂຶ້ນ ຕາມລຳດັບເວລາ|What happened, in order
+?4 เกิดอะไรขึ้น ตามลำดับเวลา|ເກີດຫຍັງຂຶ້ນ ຕາມລຳດັບເວລາ|What happened, in order
 ?อาการบาดเจ็บหรือความเสียหาย|ອາການບາດເຈັບ ຫຼື ຄວາມເສຍຫາຍ|Injury or damage
 ?ช่วยเหลืออย่างไร แจ้งใคร เวลาใด|ຊ່ວຍເຫຼືອແນວໃດ ແຈ້ງໃຜ ເວລາໃດ|Help given, who was told and when
 ?พยาน ชื่อและเบอร์โทร|ພະຍານ ຊື່ ແລະ ເບີໂທ|Witnesses, name and phone
@@ -161,7 +161,7 @@ docs(`
 =12;ชื่อ|ຊື່|Name;แผนก|ພະແນກ|Department;ลายเซ็น|ລາຍເຊັນ|Signature
 %ผู้นำซ้อม|ຜູ້ນຳຊ້ອມ|Drill leader;ผู้จัดการ|ຜູ້ຈັດການ|Manager
 
-@safe08;SOP-GEN-03;safe;all;sup;2
+@safe08;SOP-GEN-03;safe;all;sup;2;;;health
 ความปลอดภัยในการทำงาน|ຄວາມປອດໄພໃນການເຮັດວຽກ|Safety at work
 ~พนักงานทุกคนกลับบ้านโดยไม่บาดเจ็บ|ພະນັກງານທຸກຄົນກັບບ້ານໂດຍບໍ່ບາດເຈັບ|Every team member goes home unhurt
 -ยกของหนัก: ยืนใกล้ของ งอเข่า หลังตรง ยกด้วยขา ไม่บิดตัว เกิน 20 กก. ใช้ 2 คนหรือรถเข็น|ຍົກຂອງໜັກ: ຢືນໃກ້ຂອງ ງໍຫົວເຂົ່າ ຫຼັງຊື່ ຍົກດ້ວຍຂາ ບໍ່ບິດໂຕ ເກີນ 20 ກິໂລໃຊ້ 2 ຄົນ ຫຼື ລົດເຂັນ|Lifting: stand close, bend the knees, back straight, lift with the legs, do not twist. Over 20 kg use 2 people or a trolley
@@ -204,123 +204,6 @@ docs(`
 *ห้ามเทน้ำมัน สารเคมี สี หรือน้ำล้างสระลงแม่น้ำ ท่อระบายน้ำ หรือดิน|ຫ້າມຖອກນ້ຳມັນ ສານເຄມີ ສີ ຫຼື ນ້ຳລ້າງສະລົງແມ່ນ້ຳ ທໍ່ລະບາຍນ້ຳ ຫຼື ດິນ|Never pour oil, chemicals, paint or pool backwash into the river, drains or soil
 *หลอดไฟ แบตเตอรี่ และกระป๋องสเปรย์ เก็บแยกในกล่องปิดและส่งผู้รับกำจัด ห้ามเผาขยะ|ດອກໄຟ ໝໍ້ໄຟ ແລະ ກະປ໋ອງສະເປ ເກັບແຍກໃນກ່ອງປິດ ແລະ ສົ່ງຜູ້ຮັບກຳຈັດ ຫ້າມຈູດຂີ້ເຫຍື້ອ|Keep bulbs, batteries and spray cans in a closed box for a disposal service. Never burn waste
 -จดค่าน้ำ ค่าไฟ และจำนวนห้องพักทุกเดือน เทียบกับเดือนก่อน|ຈົດຄ່ານ້ຳ ຄ່າໄຟ ແລະ ຈຳນວນຫ້ອງພັກທຸກເດືອນ ທຽບກັບເດືອນກ່ອນ|Record water, electricity and rooms sold every month and compare with the month before
-
-@hr02;GDE-HR-01;hr;all;sup;0
-คู่มือพนักงานใหม่|ຄູ່ມືພະນັກງານໃໝ່|New staff handbook
-~สิ่งที่ทุกคนต้องรู้ตั้งแต่วันแรก|ສິ່ງທີ່ທຸກຄົນຕ້ອງຮູ້ຕັ້ງແຕ່ມື້ທຳອິດ|What everyone needs to know from day one
-#เวลาทำงาน|ເວລາເຮັດວຽກ|Working time
--มาถึงก่อนเริ่มกะ 10 นาที แต่งตัวเรียบร้อย และรับช่วงงานจากกะก่อน|ມາຮອດກ່ອນເລີ່ມກະ 10 ນາທີ ແຕ່ງໂຕຮຽບຮ້ອຍ ແລະ ຮັບຊ່ວງວຽກຈາກກະກ່ອນ|Arrive 10 minutes before the shift, dressed for work, and take the handover
-*ลงเวลาเข้าและออกด้วยตัวเองทุกครั้ง ห้ามลงแทนกัน ลืมลงเวลาให้แจ้ง HR ในวันเดียวกัน|ລົງເວລາເຂົ້າ ແລະ ອອກດ້ວຍຕົນເອງທຸກຄັ້ງ ຫ້າມລົງແທນກັນ ລືມລົງເວລາໃຫ້ແຈ້ງ HR ໃນມື້ດຽວກັນ|Clock in and out yourself every time, never for someone else. If you forget, tell HR the same day
--ดูตารางกะในหน้าของตัวเอง เปลี่ยนกะต้องให้ผู้จัดการแก้ตารางก่อน|ເບິ່ງຕາຕະລາງກະໃນໜ້າຂອງຕົນເອງ ປ່ຽນກະຕ້ອງໃຫ້ຜູ້ຈັດການແກ້ຕາຕະລາງກ່ອນ|See your shifts on your own page. To swap, the manager must change the roster first
--ทำงานไม่เกิน 48 ชั่วโมงต่อสัปดาห์ หยุดอย่างน้อยสัปดาห์ละ 1 วัน|ເຮັດວຽກບໍ່ເກີນ 48 ຊົ່ວໂມງຕໍ່ອາທິດ ພັກຢ່າງໜ້ອຍອາທິດລະ 1 ມື້|No more than 48 hours a week, with at least 1 day off
-#ลาและโอที|ລາ ແລະ ໂອທີ|Leave and overtime
--ขอในแอปหรือแจ้งผู้จัดการ ผู้จัดการอนุมัติขั้นที่ 1 แล้ว HR อนุมัติขั้นที่ 2|ຂໍໃນແອັບ ຫຼື ແຈ້ງຜູ້ຈັດການ ຜູ້ຈັດການອະນຸມັດຂັ້ນທີ 1 ແລ້ວ HR ອະນຸມັດຂັ້ນທີ 2|Ask in the app or tell the manager. The manager approves step 1, then HR approves step 2
-*หยุดหรือทำโอทีได้เมื่ออนุมัติครบ 100% เท่านั้น|ພັກ ຫຼື ເຮັດໂອທີໄດ້ເມື່ອອະນຸມັດຄົບ 100% ເທົ່ານັ້ນ|Take leave or work overtime only once it is 100% approved
--ป่วย: โทรแจ้งหัวหน้าก่อนเริ่มกะอย่างน้อย 2 ชั่วโมง และส่งใบรับรองแพทย์เมื่อ HR ขอ|ເຈັບປ່ວຍ: ໂທແຈ້ງຫົວໜ້າກ່ອນເລີ່ມກະຢ່າງໜ້ອຍ 2 ຊົ່ວໂມງ ແລະ ສົ່ງໃບຢັ້ງຢືນແພດເມື່ອ HR ຂໍ|Sick: call your supervisor at least 2 hours before the shift and send a doctor's certificate when HR asks
--สิทธิ์วันลาที่เหลือและสลิปเงินเดือน ดูได้ในหน้าของตัวเอง|ສິດວັນລາທີ່ເຫຼືອ ແລະ ໃບເງິນເດືອນ ເບິ່ງໄດ້ໃນໜ້າຂອງຕົນເອງ|Your remaining leave and payslips are on your own page
-#การบริการ|ການບໍລິການ|Service
--ทักทายทุกคนที่เดินผ่านในระยะ 3 เมตร ยิ้ม และสบตา|ທັກທາຍທຸກຄົນທີ່ຍ່າງຜ່ານໃນໄລຍະ 3 ແມັດ ຍິ້ມ ແລະ ສົບຕາ|Greet everyone who comes within 3 metres with a smile and eye contact
--ไม่พูดว่า "ไม่รู้" ให้พูดว่า "ขอไปถามให้" แล้วกลับมาตอบ|ບໍ່ເວົ້າວ່າ "ບໍ່ຮູ້" ໃຫ້ເວົ້າວ່າ "ຂໍໄປຖາມໃຫ້" ແລ້ວກັບມາຕອບ|Do not say "I don't know". Say "Let me find out", then come back with the answer
--พบของชำรุดหรือขยะ จัดการหรือแจ้งทันที ไม่เดินผ่าน|ພົບຂອງເປ່ເພ ຫຼື ຂີ້ເຫຍື້ອ ຈັດການ ຫຼື ແຈ້ງທັນທີ ບໍ່ຍ່າງຜ່ານ|See damage or litter: deal with it or report it. Never walk past
-#ข้อห้าม|ຂໍ້ຫ້າມ|Not allowed
-*ขโมย ทำร้าย คุกคาม ดื่มแอลกอฮอล์หรือใช้ยาเสพติดในเวลางาน|ລັກ ທຳຮ້າຍ ຄຸກຄາມ ດື່ມແອນກໍຮໍ ຫຼື ໃຊ້ຢາເສບຕິດໃນເວລາວຽກ|Stealing, violence, harassment, and alcohol or drugs at work
-*เปิดเผยข้อมูลแขก เข้าห้องแขกโดยไม่มีงาน หรือใช้ของของแขก|ເປີດເຜີຍຂໍ້ມູນແຂກ ເຂົ້າຫ້ອງແຂກໂດຍບໍ່ມີວຽກ ຫຼື ໃຊ້ເຄື່ອງຂອງແຂກ|Revealing guest details, entering a guest room without a task, or using a guest's things
--ใช้โทรศัพท์ส่วนตัวต่อหน้าแขก หรือสูบบุหรี่นอกจุดที่กำหนด|ໃຊ້ໂທລະສັບສ່ວນໂຕຕໍ່ໜ້າແຂກ ຫຼື ສູບຢານອກຈຸດທີ່ກຳນົດ|Using a personal phone in front of guests, or smoking outside the smoking area
-#มีปัญหา|ມີບັນຫາ|If there is a problem
--พูดกับหัวหน้าก่อน ถ้าเรื่องเกี่ยวกับหัวหน้าให้ไปที่ผู้จัดการหรือ HR เรื่องของคุณจะเป็นความลับ|ລົມກັບຫົວໜ້າກ່ອນ ຖ້າເລື່ອງກ່ຽວກັບຫົວໜ້າໃຫ້ໄປຫາຜູ້ຈັດການ ຫຼື HR ເລື່ອງຂອງເຈົ້າຈະເປັນຄວາມລັບ|Talk to your supervisor first. If it is about them, go to the manager or HR. It will be kept confidential
-.อ่านต่อในวันแรก: PLN-GEN-01 แผนอพยพ, SOP-GEN-03 ความปลอดภัยในการทำงาน และ POL-GEN-01 ข้อมูลแขก|ອ່ານຕໍ່ໃນມື້ທຳອິດ: PLN-GEN-01 ແຜນອົບພະຍົບ, SOP-GEN-03 ຄວາມປອດໄພໃນການເຮັດວຽກ ແລະ POL-GEN-01 ຂໍ້ມູນແຂກ|Also read on day one: PLN-GEN-01 evacuation, SOP-GEN-03 safety at work and POL-GEN-01 guest data
-
-@hr05;SOP-HR-01;hr;all;sup;0
-มาตรฐานการแต่งกายและบุคลิกภาพ|ມາດຕະຖານການແຕ່ງກາຍ ແລະ ບຸກຄະລິກກະພາບ|Grooming and appearance standard
-~แขกเห็นความสะอาดและความพร้อมตั้งแต่แรกเห็น|ແຂກເຫັນຄວາມສະອາດ ແລະ ຄວາມພ້ອມຕັ້ງແຕ່ທຳອິດ|Guests see clean, ready people at first sight
--เครื่องแบบสะอาด รีดเรียบ กระดุมครบ เปลี่ยนทุกวัน ติดป้ายชื่อด้านซ้าย|ເຄື່ອງແບບສະອາດ ລີດຮຽບ ກະດຸມຄົບ ປ່ຽນທຸກມື້ ຕິດປ້າຍຊື່ດ້ານຊ້າຍ|Uniform clean, ironed, complete and changed daily. Name badge on the left
--รองเท้าหุ้มส้น สะอาด พื้นกันลื่น|ເກີບຫຸ້ມສົ້ນ ສະອາດ ພື້ນກັນມື່ນ|Closed, clean, non-slip shoes
--ผมสะอาด ผมยาวรวบให้เรียบร้อย หนวดเคราเล็มหรือโกน|ຜົມສະອາດ ຜົມຍາວມັດໃຫ້ຮຽບຮ້ອຍ ໜວດເຄົາຕັດ ຫຼື ແຖ|Clean hair, long hair tied back, beard trimmed or shaved
--อาบน้ำและแปรงฟันก่อนเข้ากะ ใช้โรลออน น้ำหอมกลิ่นอ่อนเท่านั้น|ອາບນ້ຳ ແລະ ຖູແຂ້ວກ່ອນເຂົ້າກະ ໃຊ້ໂຣນອອນ ນ້ຳຫອມກິ່ນອ່ອນເທົ່ານັ້ນ|Shower and brush teeth before the shift, use deodorant, light perfume only
--เล็บสั้นและสะอาด แต่งหน้าและเครื่องประดับพอดี|ເລັບສັ້ນ ແລະ ສະອາດ ແຕ່ງໜ້າ ແລະ ເຄື່ອງປະດັບພໍດີ|Short, clean nails. Simple make-up and jewellery
-*ครัว สปา และแม่บ้าน: ไม่ใส่แหวน นาฬิกา หรือสร้อยข้อมือขณะทำงาน|ຄົວ ສະປາ ແລະ ແມ່ບ້ານ: ບໍ່ໃສ່ແຫວນ ໂມງ ຫຼື ສາຍແຂນຂະນະເຮັດວຽກ|Kitchen, spa and housekeeping: no rings, watches or bracelets while working
--ยืนตรง ไม่ล้วงกระเป๋า ไม่เคี้ยวหมากฝรั่ง ไม่จับกลุ่มคุยต่อหน้าแขก|ຢືນຊື່ ບໍ່ລ້ວງຖົງ ບໍ່ຄ້ຽວຢາງ ບໍ່ຈັບກຸ່ມລົມຕໍ່ໜ້າແຂກ|Stand straight, hands out of pockets, no chewing gum, no chatting in groups in front of guests
--หัวหน้าตรวจก่อนเริ่มกะทุกวัน แก้ให้เรียบร้อยก่อนพบแขก|ຫົວໜ້າກວດກ່ອນເລີ່ມກະທຸກມື້ ແກ້ໃຫ້ຮຽບຮ້ອຍກ່ອນພົບແຂກ|The supervisor checks before every shift. Correct anything before meeting guests
-
-@hr04;FRM-HR-01;hr;all;sup;0
-ใบตรวจรับพนักงานใหม่|ໃບກວດຮັບພະນັກງານໃໝ່|New staff onboarding checklist
-~พนักงานใหม่ได้เรียนรู้ครบ และหัวหน้าไม่ลืมเรื่องสำคัญ|ພະນັກງານໃໝ່ໄດ້ຮຽນຮູ້ຄົບ ແລະ ຫົວໜ້າບໍ່ລືມເລື່ອງສຳຄັນ|New staff learn everything they need and nothing important is forgotten
-?ชื่อ ตำแหน่ง แผนก และวันเริ่มงาน|ຊື່ ຕຳແໜ່ງ ພະແນກ ແລະ ວັນເລີ່ມວຽກ|Name, position, department and start date
-#ก่อนวันแรก|ກ່ອນມື້ທຳອິດ|Before day one
-^เซ็นสัญญาจ้าง และเก็บสำเนาบัตรประจำตัว|ເຊັນສັນຍາຈ້າງ ແລະ ເກັບສຳເນົາບັດປະຈຳໂຕ|Contract signed and copy of ID kept
-^ขึ้นทะเบียนประกันสังคม|ຂຶ້ນທະບຽນປະກັນສັງຄົມ|Registered for social security
-^เครื่องแบบ ป้ายชื่อ ล็อกเกอร์ และรหัสพนักงานพร้อม|ເຄື່ອງແບບ ປ້າຍຊື່ ລັອກເກີ ແລະ ລະຫັດພະນັກງານພ້ອມ|Uniform, badge, locker and staff code ready
-#วันแรก|ມື້ທຳອິດ|Day one
-^พาเดินทั่วโรงแรม แนะนำหัวหน้าและเพื่อนร่วมงาน|ພາຍ່າງທົ່ວໂຮງແຮມ ແນະນຳຫົວໜ້າ ແລະ ເພື່ອນຮ່ວມງານ|Shown round and introduced to the team
-^รู้ทางหนีไฟ จุดรวมพล ถังดับเพลิง และกล่องปฐมพยาบาล|ຮູ້ທາງໜີໄຟ ຈຸດລວມພົນ ຖັງດັບເພີງ ແລະ ກ່ອງປະຖົມພະຍາບານ|Knows fire exits, assembly point, extinguishers and first-aid kits
-^อ่านคู่มือพนักงานใหม่ และลงเวลาเป็น|ອ່ານຄູ່ມືພະນັກງານໃໝ່ ແລະ ລົງເວລາເປັນ|Has read the handbook and can clock in
-^รู้กฎเรื่องข้อมูลแขกและกุญแจ|ຮູ້ກົດເລື່ອງຂໍ້ມູນແຂກ ແລະ ກະແຈ|Knows the rules on guest data and keys
-#สัปดาห์แรก|ອາທິດທຳອິດ|First week
-^อ่านเอกสารขั้นตอนของแผนกครบ|ອ່ານເອກະສານຂັ້ນຕອນຂອງພະແນກຄົບ|Has read the department's procedures
-^ทำงานคู่กับพี่เลี้ยง|ເຮັດວຽກຄູ່ກັບພີ່ລ້ຽງ|Worked alongside a buddy
-^ใช้สารเคมีและเครื่องมือของแผนกอย่างปลอดภัย|ໃຊ້ສານເຄມີ ແລະ ເຄື່ອງມືຂອງພະແນກຢ່າງປອດໄພ|Uses the department's chemicals and tools safely
-#ครบ 30 วัน|ຄົບ 30 ມື້|After 30 days
-^ทำงานเองได้ตามมาตรฐาน หัวหน้าประเมิน SOP แล้ว|ເຮັດວຽກເອງໄດ້ຕາມມາດຕະຖານ ຫົວໜ້າປະເມີນ SOP ແລ້ວ|Works alone to standard, SOP evaluation done
-^คุยกับผู้จัดการเรื่องงานและปัญหา|ລົມກັບຜູ້ຈັດການເລື່ອງວຽກ ແລະ ບັນຫາ|Talked with the manager about the job and any problems
-%พนักงาน|ພະນັກງານ|Staff member;หัวหน้าแผนก|ຫົວໜ້າພະແນກ|Department head;HR
-
-@hr01;FRM-HR-02;hr;all;mgr;1
-แบบประเมินทดลองงาน|ແບບປະເມີນທົດລອງວຽກ|Probation review form
-~ตัดสินจากงานที่เห็นจริง และบอกพนักงานทันเวลาให้ปรับปรุง|ຕັດສິນຈາກວຽກທີ່ເຫັນຈິງ ແລະ ບອກພະນັກງານທັນເວລາໃຫ້ປັບປຸງ|Judge real work, and tell the person early enough to improve
-#วิธีใช้|ວິທີໃຊ້|How to use it
--ประเมิน 3 ครั้ง: ครบ 2 สัปดาห์ ครบ 30 วัน และอย่างน้อย 7 วันก่อนหมดทดลองงาน|ປະເມີນ 3 ຄັ້ງ: ຄົບ 2 ອາທິດ ຄົບ 30 ມື້ ແລະ ຢ່າງໜ້ອຍ 7 ມື້ກ່ອນໝົດທົດລອງວຽກ|Review 3 times: after 2 weeks, after 30 days, and at least 7 days before probation ends
-*ระยะทดลองงานต้องไม่เกินที่กฎหมายแรงงานและสัญญากำหนด ให้ HR ยืนยันก่อนใช้|ໄລຍະທົດລອງວຽກຕ້ອງບໍ່ເກີນທີ່ກົດໝາຍແຮງງານ ແລະ ສັນຍາກຳນົດ ໃຫ້ HR ຢືນຢັນກ່ອນໃຊ້|Probation must not be longer than the labour law and contract allow. HR confirms this first
--ให้คะแนน 1 ต้องปรับปรุง 2 ใกล้ได้ 3 ได้มาตรฐาน 4 ดีมาก พร้อมตัวอย่างจริง|ໃຫ້ຄະແນນ 1 ຕ້ອງປັບປຸງ 2 ໃກ້ໄດ້ 3 ໄດ້ມາດຕະຖານ 4 ດີຫຼາຍ ພ້ອມຕົວຢ່າງຈິງ|Score 1 needs work, 2 nearly there, 3 meets standard, 4 very good, with a real example
--คุยกันตัวต่อตัว ให้พนักงานพูดก่อน แล้วเซ็นทั้งสองฝ่าย|ລົມກັນສອງຕໍ່ສອງ ໃຫ້ພະນັກງານເວົ້າກ່ອນ ແລ້ວເຊັນທັງສອງຝ່າຍ|Talk one to one, let the person speak first, and both sign
-#ข้อมูล|ຂໍ້ມູນ|Details
-?ชื่อ ตำแหน่ง แผนก|ຊື່ ຕຳແໜ່ງ ພະແນກ|Name, position, department
-?วันเริ่มงาน และวันหมดทดลองงาน|ວັນເລີ່ມວຽກ ແລະ ວັນໝົດທົດລອງວຽກ|Start date and end of probation
-=0;หัวข้อ|ຫົວຂໍ້|Topic;2 สัปดาห์|2 ອາທິດ|2 weeks;30 วัน|30 ມື້|30 days;ก่อนครบ|ກ່ອນຄົບ|Before the end;ตัวอย่างจริง|ຕົວຢ່າງຈິງ|Real example
-+ตรงเวลาและลงเวลาครบ|ຕົງເວລາ ແລະ ລົງເວລາຄົບ|On time, clocks in and out;;;;
-+ทำตามขั้นตอนของแผนก|ເຮັດຕາມຂັ້ນຕອນຂອງພະແນກ|Follows department procedures;;;;
-+บริการแขก|ບໍລິການແຂກ|Guest service;;;;
-+ความสะอาดและการแต่งกาย|ຄວາມສະອາດ ແລະ ການແຕ່ງກາຍ|Cleanliness and grooming;;;;
-+ความปลอดภัย|ຄວາມປອດໄພ|Safety;;;;
-+ทำงานกับทีม|ເຮັດວຽກກັບທີມ|Teamwork;;;;
-+ซื่อสัตย์และรักษาความลับ|ຊື່ສັດ ແລະ ຮັກສາຄວາມລັບ|Honest and keeps confidences;;;;
-#ผลครั้งสุดท้าย|ຜົນຄັ້ງສຸດທ້າຍ|Final result
-^ผ่านทดลองงาน|ຜ່ານທົດລອງວຽກ|Passed
-^ไม่ผ่าน พร้อมเหตุผล แจ้ง HR ก่อนคุยกับพนักงาน|ບໍ່ຜ່ານ ພ້ອມເຫດຜົນ ແຈ້ງ HR ກ່ອນລົມກັບພະນັກງານ|Not passed, with reasons. Tell HR before talking to the person
-?สิ่งที่ตกลงกันว่าจะปรับปรุง|ສິ່ງທີ່ຕົກລົງກັນວ່າຈະປັບປຸງ|Agreed improvements
-%พนักงาน|ພະນັກງານ|Staff member;ผู้จัดการ|ຜູ້ຈັດການ|Manager;HR
-
-@hr06;FRM-HR-03;hr;all;sup;2
-บันทึกการอบรม|ບັນທຶກການອົບຮົມ|Training record
-~รู้ว่าใครอบรมอะไรแล้ว และต้องทบทวนเมื่อไร|ຮູ້ວ່າໃຜອົບຮົມຫຍັງແລ້ວ ແລະ ຕ້ອງທົບທວນເມື່ອໃດ|See who was trained in what and when it is due again
-#เรื่องที่ต้องอบรม|ເລື່ອງທີ່ຕ້ອງອົບຮົມ|Required training
-=0;เรื่อง|ເລື່ອງ|Topic;ใคร|ໃຜ|Who;ทบทวน|ທົບທວນ|Repeat
-+ไฟไหม้และการอพยพ|ໄຟໄໝ້ ແລະ ການອົບພະຍົບ|Fire and evacuation;ทุกคน|ທຸກຄົນ|Everyone;ปีละ 2 ครั้ง|ປີລະ 2 ຄັ້ງ|Twice a year
-+ปฐมพยาบาลและ CPR|ປະຖົມພະຍາບານ ແລະ CPR|First aid and CPR;อย่างน้อย 1 คนต่อกะ สระและเรือทุกคน|ຢ່າງໜ້ອຍ 1 ຄົນຕໍ່ກະ ສະ ແລະ ເຮືອທຸກຄົນ|At least 1 per shift, all pool and boat staff;ทุกปี|ທຸກປີ|Yearly
-+ความปลอดภัยอาหาร|ຄວາມປອດໄພອາຫານ|Food safety;ครัว บาร์ และคลัง|ຄົວ ບາ ແລະ ສາງ|Kitchen, bar and store;ทุกปี|ທຸກປີ|Yearly
-+สารเคมี|ສານເຄມີ|Chemicals;แม่บ้าน ช่าง สระ และสวน|ແມ່ບ້ານ ຊ່າງ ສະ ແລະ ສວນ|Housekeeping, engineering, pool and garden;ทุกปี|ທຸກປີ|Yearly
-+คุ้มครองเด็กและข้อมูลแขก|ປົກປ້ອງເດັກ ແລະ ຂໍ້ມູນແຂກ|Child protection and guest data;ทุกคน|ທຸກຄົນ|Everyone;ทุกปี|ທຸກປີ|Yearly
-#การอบรมครั้งนี้|ການອົບຮົມຄັ້ງນີ້|This session
-?เรื่อง วันที่ เวลา และผู้สอน|ເລື່ອງ ວັນທີ ເວລາ ແລະ ຜູ້ສອນ|Topic, date, time and trainer
-=14;ชื่อ|ຊື່|Name;แผนก|ພະແນກ|Department;ทำได้เอง (ใช่/ไม่)|ເຮັດໄດ້ເອງ (ແມ່ນ/ບໍ່)|Can do it alone (yes/no);ทบทวนวันที่|ທົບທວນວັນທີ|Repeat on;ลายเซ็น|ລາຍເຊັນ|Signature
-%ผู้สอน|ຜູ້ສອນ|Trainer
-
-@hr03;GDE-HR-02;hr;all;mgr;0
-รายละเอียดตำแหน่งงาน|ລາຍລະອຽດຕຳແໜ່ງງານ|Job descriptions
-~ทุกคนรู้ว่ารับผิดชอบอะไร และขึ้นกับใคร|ທຸກຄົນຮູ້ວ່າຮັບຜິດຊອບຫຍັງ ແລະ ຂຶ້ນກັບໃຜ|Everyone knows what they are responsible for and who they report to
-.ใช้เป็นฉบับตั้งต้น ปรับให้ตรงกับสัญญาจ้างของแต่ละคน|ໃຊ້ເປັນສະບັບເລີ່ມຕົ້ນ ປັບໃຫ້ກົງກັບສັນຍາຈ້າງຂອງແຕ່ລະຄົນ|A starting version. Adjust it to match each person's contract
-=0;ตำแหน่ง|ຕຳແໜ່ງ|Position;หน้าที่หลัก|ໜ້າທີ່ຫຼັກ|Main duties;ขึ้นกับ|ຂຶ້ນກັບ|Reports to;ทักษะที่ต้องมี|ທັກສະທີ່ຕ້ອງມີ|Skills needed
-+ผู้จัดการ|ຜູ້ຈັດການ|Manager;บริการ รายได้ ต้นทุน คน และความปลอดภัย อนุมัติลาและโอทีขั้นที่ 1|ບໍລິການ ລາຍຮັບ ຕົ້ນທຶນ ຄົນ ແລະ ຄວາມປອດໄພ ອະນຸມັດລາ ແລະ ໂອທີຂັ້ນທີ 1|Service, revenue, costs, people and safety. Approves leave and overtime at step 1;เจ้าของ ผู้จัดการพื้นที่|ເຈົ້າຂອງ ຜູ້ຈັດການເຂດ|Owner, area manager;บริหารโรงแรม อังกฤษดี|ບໍລິຫານໂຮງແຮມ ອັງກິດດີ|Hotel management, good English
-+ฝ่ายบุคคล|ຝ່າຍບຸກຄະລາກອນ|HR;แฟ้มพนักงาน เวลา ลา โอทีขั้นที่ 2 และเงินเดือน|ແຟ້ມພະນັກງານ ເວລາ ລາ ໂອທີຂັ້ນທີ 2 ແລະ ເງິນເດືອນ|Staff files, time, leave and overtime at step 2, payroll;เจ้าของ|ເຈົ້າຂອງ|Owner;กฎหมายแรงงาน รักษาความลับ|ກົດໝາຍແຮງງານ ຮັກສາຄວາມລັບ|Labour law, confidentiality
-+หัวหน้าแผนก|ຫົວໜ້າພະແນກ|Department head;ตรวจงาน สอนงาน ทำแบบตรวจ ดูแลสต๊อกของแผนก|ກວດວຽກ ສອນວຽກ ເຮັດແບບກວດ ເບິ່ງແຍງສະຕັອກຂອງພະແນກ|Checks work, trains, completes checklists, looks after department stock;ผู้จัดการ|ຜູ້ຈັດການ|Manager;ชำนาญงาน สอนคนอื่นได้|ຊຳນານວຽກ ສອນຄົນອື່ນໄດ້|Skilled and able to teach
-+พนักงานต้อนรับ|ພະນັກງານຕ້ອນຮັບ|Receptionist;เช็กอิน เช็กเอาต์ รับจอง รับเงิน และดูแลคำขอแขก|ເຊັກອິນ ເຊັກເອົາ ຮັບຈອງ ຮັບເງິນ ແລະ ເບິ່ງແຍງຄຳຂໍແຂກ|Check-in, check-out, bookings, payments and guest requests;หัวหน้าฟรอนต์|ຫົວໜ້າຕ້ອນຮັບ|Front office head;อังกฤษ คอมพิวเตอร์|ອັງກິດ ຄອມພິວເຕີ|English, computer
-+แม่บ้าน|ແມ່ບ້ານ|Room attendant;ทำห้อง เติมของใช้ แจ้งของชำรุดและของลืม|ເຮັດຫ້ອງ ຕື່ມເຄື່ອງໃຊ້ ແຈ້ງຂອງເປ່ເພ ແລະ ຂອງລືມ|Cleans rooms, refills supplies, reports damage and found items;หัวหน้าแม่บ้าน|ຫົວໜ້າແມ່ບ້ານ|Housekeeping head;ละเอียด ใช้สารเคมีเป็น|ລະອຽດ ໃຊ້ສານເຄມີເປັນ|Attention to detail, safe use of chemicals
-+พ่อครัวแม่ครัว|ພໍ່ຄົວແມ່ຄົວ|Cook;เตรียมและปรุงตามสูตร วัดอุณหภูมิ ทำความสะอาดครัว|ກຽມ ແລະ ປຸງຕາມສູດ ວັດອຸນຫະພູມ ທຳຄວາມສະອາດຄົວ|Prepares and cooks to recipe, records temperatures, cleans;หัวหน้าครัว|ຫົວໜ້າຄົວ|Head of kitchen;ความปลอดภัยอาหาร|ຄວາມປອດໄພອາຫານ|Food safety
-+พนักงานบริการและบาร์|ພະນັກງານບໍລິການ ແລະ ບາ|Waiter and bartender;รับออร์เดอร์ เสิร์ฟ ชงเครื่องดื่มตามสูตร ปิดบิล|ຮັບອໍເດີ ເສີບ ຊົງເຄື່ອງດື່ມຕາມສູດ ປິດບິນ|Takes orders, serves, makes drinks to recipe, closes bills;หัวหน้าห้องอาหารหรือบาร์|ຫົວໜ້າຮ້ານອາຫານ ຫຼື ບາ|Restaurant or bar head;รู้เมนู สารก่อภูมิแพ้|ຮູ້ເມນູ ສານກໍ່ພູມແພ້|Menu and allergen knowledge
-+ช่าง|ຊ່າງ|Engineer;ซ่อมตามแจ้ง บำรุงตามแผน ตรวจความปลอดภัยอาคาร|ສ້ອມຕາມແຈ້ງ ບຳລຸງຕາມແຜນ ກວດຄວາມປອດໄພອາຄານ|Repairs, planned maintenance, building safety checks;ผู้จัดการ|ຜູ້ຈັດການ|Manager;ไฟฟ้า ประปา แอร์|ໄຟຟ້າ ປະປາ ແອ|Electrical, plumbing, air conditioning
-+เจ้าหน้าที่คลัง|ເຈົ້າໜ້າທີ່ສາງ|Storekeeper;รับ เก็บ จ่าย และนับของ|ຮັບ ເກັບ ຈ່າຍ ແລະ ນັບຂອງ|Receives, stores, issues and counts goods;ผู้จัดการ|ຜູ້ຈັດການ|Manager;ละเอียด ซื่อสัตย์|ລະອຽດ ຊື່ສັດ|Careful and honest
-+รปภ. และพื้นที่ส่วนกลาง|ຍາມ ແລະ ພື້ນທີ່ສ່ວນກາງ|Security and public areas;เดินตรวจ ดูกล้อง ดูแลลานจอดและห้องน้ำ|ຍ່າງກວດ ເບິ່ງກ້ອງ ເບິ່ງແຍງບ່ອນຈອດ ແລະ ຫ້ອງນ້ຳ|Patrols, CCTV, parking and public restrooms;ผู้จัดการ|ຜູ້ຈັດການ|Manager;ปฐมพยาบาล ดับเพลิง|ປະຖົມພະຍາບານ ດັບເພີງ|First aid, fire safety
-+สระ สวน สปา และเรือ (รีสอร์ท)|ສະ ສວນ ສະປາ ແລະ ເຮືອ (ຣີສອດ)|Pool, garden, spa and boats (resort);ดูแลพื้นที่ของตนให้ปลอดภัยและสะอาด บริการตามขั้นตอน|ເບິ່ງແຍງພື້ນທີ່ຂອງຕົນໃຫ້ປອດໄພ ແລະ ສະອາດ ບໍລິການຕາມຂັ້ນຕອນ|Keeps their area safe and clean, serves by procedure;หัวหน้าแผนก|ຫົວໜ້າພະແນກ|Department head;CPR ว่ายน้ำ หรือใบรับรองนวด|CPR ລອຍນ້ຳ ຫຼື ໃບຢັ້ງຢືນນວດ|CPR, swimming or massage certificate
-%พนักงาน|ພະນັກງານ|Staff member;ผู้จัดการ|ຜູ້ຈັດການ|Manager
 
 @own01;PLN-ENG-02;ops;all;area;3
 งบประมาณซ่อมบำรุงประจำปี|ງົບປະມານບຳລຸງຮັກສາປະຈຳປີ|Yearly maintenance budget

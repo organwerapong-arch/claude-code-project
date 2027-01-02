@@ -132,7 +132,7 @@ function apiSync(text) { return answer_(text, q => {
   const u = who_(q.t), p = String(q.p); if (!places_(u).includes(p)) return { err: 'PLACE' };
   const b = q.b && Array.isArray(q.b.ops) && q.b.ops.length ? q.b : null, bad = b ? write_(u, p, b) : [];
   const rev = rev_(p), mine = b ? b.ops.map(o => String(o && o[0])) : [];
-  return { rev, rows: rev > q.since || mine.length ? changed_(p, Number(q.since) || 0, mine) : [], bad };
+  return { rev, rows: rev > q.since || mine.length ? changed_(u, p, Number(q.since) || 0, mine) : [], bad };
 }); }
 /** One picture, only from the app's own folder. */
 function apiPhoto(text) { return answer_(text, q => {
@@ -212,18 +212,23 @@ function load_(u) {
   const ss = book_(), data = {};
   places_(u).forEach(p => {
     const rev = rev_(p), sh = tab_(p, ss), last = sh.getLastRow(), rows = last < 2 ? [] : sh.getRange(2, 1, last - 1, DATA_HEAD.length).getValues(), cuts = {};
-    data[p] = { rev, rows: rows.filter(r => { if (r[9] || r[2] === '') return false; const k = kindOf_(String(r[0])), d = String(r[3]); return !d || r[6] === 'open' || d >= (cuts[k] = cuts[k] || day_(LOAD_DAYS[k] || 45)); }).map(r => [String(r[0]), String(r[2])]) };
+    data[p] = { rev, rows: rows.filter(r => { if (r[9] || r[2] === '') return false; const k = kindOf_(String(r[0])), d = String(r[3]); return !d || r[6] === 'open' || d >= (cuts[k] = cuts[k] || day_(LOAD_DAYS[k] || 45)); }).map(r => [String(r[0]), seen_(u, String(r[0]), String(r[2]))]) };
     if (rows.length > 6000) { try { archive_(p); } catch (e) { console.error(e); } }
   });
   return { user: { id: u.id, lv: u.lv }, cfg: config_(), start: conf_('START'), now: Date.now(), data };
 }
+/** The hotel's own note on a document goes only to those who may open that document. The levels are the ones in lvSee(), js/docs-view.js. */
+const seen_ = (u, k, v) => {
+  if (k.slice(0, 5) !== 'docs/') return v; const d = parse_(v) || {}, a = d.acc || 'sup', hr = HRC.isHr(u.lv);
+  return (a === 'hr' ? hr : RANKS[u.lv] >= (RANKS[a] || 4) || hr && a === 'mgr') && (!d.arch || u.lv === 'owner') || !d.note ? v : JSON.stringify(Object.assign({}, d, { note: '' }));
+};
 /** Rows changed after `since`, plus the current state of the ones just sent, refused or not. */
-function changed_(p, since, also) {
+function changed_(u, p, since, also) {
   const sh = tab_(p), last = sh.getLastRow(); if (last < 2) return also.map(k => [k, null]);
   const kr = sh.getRange(2, 1, last - 1, 2).getValues(), want = [], seen = {};
   kr.forEach((r, i) => { if (Number(r[1]) > since || also.includes(String(r[0]))) want.push(i); });
   const out = [];
-  if (want.length) { const a = want[0], b = want[want.length - 1], R = sh.getRange(a + 2, 1, b - a + 1, DATA_HEAD.length).getValues(); want.forEach(i => { const r = R[i - a]; seen[r[0]] = 1; out.push([String(r[0]), r[9] || r[2] === '' ? null : String(r[2])]); }); }
+  if (want.length) { const a = want[0], b = want[want.length - 1], R = sh.getRange(a + 2, 1, b - a + 1, DATA_HEAD.length).getValues(); want.forEach(i => { const r = R[i - a]; seen[r[0]] = 1; out.push([String(r[0]), r[9] || r[2] === '' ? null : seen_(u, String(r[0]), String(r[2]))]); }); }
   also.forEach(k => { if (!seen[k]) out.push([k, null]); });
   return out;
 }

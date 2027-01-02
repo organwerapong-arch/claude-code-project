@@ -271,7 +271,7 @@ const SOPD = {
 };
 const sopItems = d => [...SOPALL.map((x, i) => ({ ...x, k: 'a' + i })), ...SOPD[d]];
 
-const CATS = { sop: _('คู่มือมาตรฐาน|ຄູ່ມືມາດຕະຖານ|Standards'), hr: _('บุคคล|ບຸກຄະລາກອນ|People'), safe: _('ความปลอดภัย|ຄວາມປອດໄພ|Safety'), menu: _('เมนูและสูตร|ເມນູ ແລະ ສູດ|Menus and recipes'), ops: _('แบบฟอร์มงาน|ແບບຟອມວຽກ|Work forms') };
+const CATS = { sop: _('คู่มือมาตรฐาน|ຄູ່ມືມາດຕະຖານ|Standards'), hr: _('เอกสาร HR|ເອກະສານ HR|HR documents'), safe: _('ความปลอดภัย|ຄວາມປອດໄພ|Safety'), menu: _('เมนูและสูตร|ເມນູ ແລະ ສູດ|Menus and recipes'), ops: _('แบบฟอร์มงาน|ແບບຟອມວຽກ|Work forms') };
 const PHASES = [_('ก่อนเปิด|ກ່ອນເປີດ|Pre-opening'), _('ทดลองเปิด|ທົດລອງເປີດ|Soft opening'), _('เปิดบริการ|ເປີດບໍລິການ|In operation'), _('ทบทวนรอบปี|ທົບທວນຮອບປີ|Yearly review')];
 /* Search helpers: words that mean the same thing. */
 const SYN = rows(`
@@ -285,6 +285,21 @@ const SYN = rows(`
   เช็กเอาต์|เช็คเอาท์|ເຊັກເອົາ|check-out|checkout
   เครื่องดื่ม|ເຄື່ອງດື່ມ|drink|กาแฟ|ກາເຟ|coffee|ค็อกเทล|ຄັອກເທວ|cocktail
   ทดลองงาน|ທົດລອງວຽກ|probation
+  สัญญาจ้าง|ສັນຍາຈ້າງ|employment contract|work contract
+  ลาออก|ລາອອກ|resign|ออกจากงาน|ອອກຈາກວຽກ
+  เลิกจ้าง|ไล่ออก|ເລີກຈ້າງ|ໄລ່ອອກ|dismiss|termination|terminate|fired|severance|ชดเชย|ຊົດເຊີຍ
+  ใบเตือน|หนังสือเตือน|ໃບຕັກເຕືອນ|ໜັງສືຕັກເຕືອນ|warning letter
+  เงินเดือน|ค่าจ้าง|ເງິນເດືອນ|ຄ່າຈ້າງ|salary|wage|payroll|payslip|สลิป|ສະລິບ
+  เบิกเงินล่วงหน้า|เบิกล่วงหน้า|ເບີກເງິນລ່ວງໜ້າ|ເບີກລ່ວງໜ້າ|salary advance
+  โอที|ล่วงเวลา|ໂອທີ|ລ່ວງເວລາ|overtime
+  วันลา|ใบลา|ลาป่วย|ลากิจ|ພັກປະຈຳປີ|ລາປ່ວຍ|ລາກິດ|ໃບລາ|annual leave|sick leave|day off
+  ลาคลอด|ตั้งครรภ์|ตั้งท้อง|ຖືພາ|ລາເກີດລູກ|pregnan|maternity
+  ล่วงละเมิด|คุกคาม|ລ່ວງລະເມີດ|harass|bully|กลั่นแกล้ง|ກັ່ນແກ້ງ
+  สมัครงาน|ใบสมัคร|ສະໝັກວຽກ|ໃບສະໝັກ|job application|recruit|สัมภาษณ์|ສຳພາດ|interview
+  หนังสือรับรอง|ໜັງສືຢັ້ງຢືນ|employment certificate|certificate of employment
+  ประกันสังคม|ປະກັນສັງຄົມ|social security
+  เปลี่ยนกะ|แลกกะ|สลับกะ|ປ່ຽນກະ|ສະຫຼັບກະ|shift change|swap shift
+  ต่างชาติ|ต่างด้าว|ຕ່າງປະເທດ|foreign|work permit|ใบอนุญาตทำงาน|ໃບອະນຸຍາດເຮັດວຽກ
   ของหาย|ของลืม|ຂອງລືມ|lost and found|forgotten
   นวด|ນວດ|สปา|ສະປາ|massage
   อาหารเช้า|ອາຫານເຊົ້າ|breakfast|บุฟเฟต์|ບຸບເຟ່|buffet
