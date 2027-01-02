@@ -1,7 +1,7 @@
 /* A stand-in for Google Apps Script, strict about the things the real one refuses: writing outside the grid, uneven rows,
    cells over 50,000 characters, text that would turn into a formula. Runs apps-script/Code.gs and serves the page inside it. */
 const fs = require('fs'), path = require('path'), vm = require('vm'), http = require('http'), crypto = require('crypto');
-const dir = path.join(__dirname, '..', 'apps-script'), HEAD = ['doGet', 'setup', 'ownerCode', 'apiLogin', 'apiLoad', 'apiSync', 'apiPhoto', 'apiHr'];
+const dir = path.join(__dirname, '..', 'apps-script'), HEAD = ['doGet', 'setup', 'ownerCode', 'apiLogin', 'apiLoad', 'apiSync', 'apiPhoto', 'apiHr', 'apiFin'];
 /** `script` is Code.gs or Short.gs; the short one may fetch only from our own parts folder. */
 exports.world = (script = process.env.GS || 'Code.gs') => {
   let seq = 0; const W = { props: {}, cache: {}, files: {}, folders: {}, books: {}, logs: [], calls: 0, reads: 0, locked: 0 };
@@ -51,10 +51,10 @@ exports.world = (script = process.env.GS || 'Code.gs') => {
   W.code = (lv, place) => W.sheet('ผู้ใช้').rows.slice(1).find(r => r[4] === lv && r[5] === place)[0];
   return W;
 };
-/** W.mode: 'ok', 'lost' (done, but the answer never arrives) or 'down' (never reaches Google). */
+/** W.mode: 'ok', 'lost' (done, but the answer never arrives; 'lostfin' the same for accounting) or 'down' (never reaches Google). */
 exports.serve = (W, port) => new Promise(go => { W.mode = 'ok'; W.delay = 60; const s = http.createServer((q, a) => {
   if (q.method === 'GET') { if (q.url !== '/') { a.statusCode = 404; return a.end(); } const o = W.run('doGet'); a.setHeader('Content-Type', 'text/html; charset=utf-8'); if (!o.open) a.setHeader('X-Frame-Options', 'SAMEORIGIN'); return a.end(o.html.replace('<head>', '<head>' + o.meta)); }
-  const b = []; q.on('data', x => b.push(x)).on('end', () => setTimeout(() => { if (W.mode === 'down') { a.statusCode = 503; return a.end(); } let r; try { r = W.run(q.url.slice(1), Buffer.concat(b).toString()); } catch (e) { W.logs.push('THROWN ' + e.stack); a.statusCode = 500; return a.end(e.message); } if (W.mode === 'lost' && q.url === '/apiSync') { a.statusCode = 504; return a.end(); } a.end(r); }, W.delay));
+  const b = []; q.on('data', x => b.push(x)).on('end', () => setTimeout(() => { if (W.mode === 'down') { a.statusCode = 503; return a.end(); } let r; try { r = W.run(q.url.slice(1), Buffer.concat(b).toString()); } catch (e) { W.logs.push('THROWN ' + e.stack); a.statusCode = 500; return a.end(e.message); } if (W.mode === 'lost' && q.url === '/apiSync' || W.mode === 'lostfin' && q.url === '/apiFin') { a.statusCode = 504; return a.end(); } a.end(r); }, W.delay));
 }).listen(port, () => go(s)); });
 /** What Google puts into the page before our scripts run. */
 exports.client = () => { const mk = (ok, no) => new Proxy({}, { get: (_t, k) => k === 'withSuccessHandler' ? f => mk(f, no) : k === 'withFailureHandler' ? f => mk(ok, f) : x => { fetch('/' + k, { method: 'POST', body: x }).then(async r => r.ok ? ok(await r.text()) : no(new Error('HTTP ' + r.status))).catch(no); } }); window.google = { script: { run: mk(() => {}, () => {}) } }; };

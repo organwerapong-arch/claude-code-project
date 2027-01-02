@@ -1,0 +1,22 @@
+/* Layout of the accounting pages at one width, in three languages and both brands: node tests/sweep_fin.js 360 [davoni|namkhan] */
+const { chromium } = require('playwright'); (async () => {
+  const w = +process.argv[2] || 1280, only = process.argv[3], b = await chromium.launch(), errs = new Set(); let n = 0;
+  const c = await b.newContext({ viewport: { width: w, height: w < 700 ? 780 : 900 }, timezoneId: 'Asia/Vientiane' }), p = await c.newPage(); await p.clock.setFixedTime(new Date('2026-12-30T17:20:00+07:00')); p.on('pageerror', e => errs.add('PE ' + e.message)); await p.goto('http://localhost:8765/index.html');
+  const over = async tag => { n++; const o = await p.evaluate(() => { const W = document.documentElement.clientWidth, bad = [], box = $('dlg').open ? $('dlg') : $('root'); if (document.documentElement.scrollWidth > W + 1) bad.push('PAGE ' + document.documentElement.scrollWidth);
+    if ($('dlg').open) { const d = $('dlg').querySelector('.db'); if (d.scrollWidth > d.clientWidth + 1) bad.push('DIALOG ' + d.scrollWidth + '>' + d.clientWidth); }
+    box.querySelectorAll('button,.pill,h1,h2,b,small,label,.tip,th,td,input,select').forEach(e => { const r = e.getBoundingClientRect(); if (!r.width || e.closest('.scroll,.tabs,.chips,.sr')) return; if (e.closest('.tiles,.hs,.dbars')) return; if (r.right > W + 1 || r.left < -1) bad.push('OUT ' + e.className + ' ' + e.textContent.trim().slice(0, 24)); else if (e.matches('button,.pill,.kpis b') && e.clientWidth && e.scrollWidth > e.clientWidth + 2) bad.push('CUT ' + e.textContent.trim().slice(0, 30)); });
+    const tx = box.innerText, x = tx.match(/undefined|NaN|\[object|Invalid Date|null/); if (x) bad.push('TEXT ' + tx.slice(Math.max(0, x.index - 30), x.index + 20)); const raw = tx.match(/\b(f[a-z]{0,3})[A-Z][A-Za-z]+\b|\bf[a-z]{1,2}_[a-z0-9]+\b/); if (raw) bad.push('KEY ' + raw[0]); return [...new Set(bad)].slice(0, 5); }); o.forEach(x => errs.add(tag + ': ' + x)); };
+  const first = (g, test) => `A.fSee('${g}|'+flist('${g}').find(x=>${test}).id)`, D = {
+    day: 'A.fDay("2026-12-29")', dayNew: 'A.fDay("2026-12-30")', dep: "A.fMv('dep')", cnt: "A.fMv('cnt')", top: "A.fMv('top')", exp: "A.fExp('')", expSee: first('exp', "x.st!=='void'"), ap: "FV.bt='ap';A.fBill('')", ar: "FV.bt='ar';A.fBill('')", apSee: first('bill', "x.t==='ap'&&x.st==='open'"), arSee: first('bill', "x.t==='ar'&&x.st==='open'"), ask: "A.fAsk('')", askSee: first('ask', "x.st==='wait'"), askBack: first('ask', "x.st==='back'"), askOk: first('ask', "x.st==='ok'"), void: "A.fVoid('exp|'+flist('exp')[0].id)", bud: 'A.fBudE()', shut: "FV.ym='2026-11';A.fShutQ('ok')", line: "FV.tab='set';redraw();A.fLnE('exp|')" };
+  for (const pr of only ? [only] : ['davoni', 'namkhan']) for (const code of ['1001', '6006', '3003']) {
+    await p.evaluate(([pr, code]) => { A.lpick(pr); signIn(code); }, [pr, code]); await p.evaluate(() => A.go('fin')); await p.waitForSelector(code === '3003' ? '[data-a="fRv"]' : '.kpis');
+    for (const l of ['th', 'lo', 'en']) { await p.evaluate(l => A.lang(l), l); const on = async (k, f) => { await p.evaluate(f); await over([w, pr, code, l, k].join()); };
+      if (code === '3003') { await on('ck', '1'); await on('sign', "A.fRv('d1')"); await p.evaluate(() => closeDlg()); continue; }
+      for (const k of ['now', 'ck', 'day', 'exp', 'bill', 'ask', 'docs', 'set']) await on(k, `A.finTab('${k}')`); for (const k of ['w', 'm', 'y', 'd']) await on('ck ' + k, `FV.tab='ck';A.fCkT('${k}')`);
+      for (const k of ['day', 'month', 'petty', 'exp', 'bill', 'ask', 'ck', 'year']) { await p.evaluate(k => { FV.tab = 'rep'; FV.rep = k; redraw(); }, k); if (k === 'year') await p.waitForTimeout(250); await over([w, pr, code, l, 'rep', k].join()); }
+      for (const [k, f] of Object.entries(D)) { await on('dlg ' + k, f); await p.evaluate(() => { closeDlg(); FV.ym = ''; }); } await on('home', code === '1001' ? "A.go('home')" : "A.go('docs')"); await p.evaluate(() => A.go('fin')); }
+    await p.evaluate(() => { FV.tab = 'now'; A.logout(); });
+  }
+  if (only !== 'namkhan') for (const c of ['3003']) { await p.evaluate(c => { A.lpick('davoni'); signIn(c); }, c); for (const l of ['th', 'lo', 'en']) { await p.evaluate(l => { A.lang(l); A.go('home'); }, l); await over([w, c, l, 'home'].join()); } }
+  console.log(w, only || 'both', n + ' screens', [...errs]); await b.close();
+})().catch(e => { console.log('STOPPED', e.stack.split('\n').slice(0, 6).join(' | ')); process.exit(1); });

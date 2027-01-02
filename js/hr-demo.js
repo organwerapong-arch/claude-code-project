@@ -23,8 +23,8 @@ function demoRows() {
 }
 /** The Google side, played by this browser. */
 async function hrDemo(a, q, as) {
-  const M = demoRows(), now = nowT(), u = ST.user, w = as ? { type: 'user', id: as.id, hr: HRC.isHr(as.lv), lv: RANK[as.lv], places: PK } : KIO.on ? { type: 'kiosk', p: KIO.p } : ME.on ? { type: 'staff', id: ME.id, p: ME.p } : { type: 'user', id: u.id, hr: isHr(), lv: RANK[u.lv], places: both() ? PK : [ST.prop] };
-  await new Promise(r => setTimeout(r, 30)); if (a === 'kiosk') { if (!w.hr) throw { code: 'DENIED' }; return { t: 'demo' }; }
+  const M = demoRows(), now = nowT(), u = ST.user, w = ST.user && ST.user.lv === 'acc' ? null : as ? { type: 'user', id: as.id, hr: HRC.isHr(as.lv), lv: RANK[as.lv], places: PK } : KIO.on ? { type: 'kiosk', p: KIO.p } : ME.on ? { type: 'staff', id: ME.id, p: ME.p } : { type: 'user', id: u.id, hr: isHr(), lv: RANK[u.lv], places: both() ? PK : [ST.prop] };
+  await new Promise(r => setTimeout(r, 30)); if (!w) throw { code: 'DENIED' }; if (a === 'kiosk') { if (!w.hr) throw { code: 'DENIED' }; return { t: 'demo' }; }
   const box = { all: () => Object.entries(M), get: k => M[k] || null, put: l => { l.forEach(([k, v]) => { if (v == null) delete M[k]; else M[k] = JSON.parse(JSON.stringify(v)); }); demoSave(); }, staff: demoStaff, sched: p => db(p), now, newCode: () => String(10000000 + Math.floor(Math.random() * 89999999)), miss: () => false,
     putStaff: x => { const s = { id: x.id || 's' + uid().slice(-8), d: x.d, n: x.n, head: x.head, on: x.on }, p = x.place, l = STAFFX[p], i = l.findIndex(y => y.id === s.id); if (i >= 0) l[i] = s; else l.push(s); demoPeople(); LS.set('staffx', STAFFX); return s.id; } };
   return JSON.parse(JSON.stringify(HRC.api({ a, ...q }, w, box)));
@@ -32,7 +32,7 @@ async function hrDemo(a, q, as) {
 /** Puts people added or changed in this browser in place. */
 function demoPeople() { PK.forEach(p => { STAFF[p] = STAFFX[p].filter(s => s.on !== false); STAFFX[p].forEach(s => { WHO[s.id] = s; }); }); }
 const STAFF0 = JSON.stringify(STAFF);
-function demoReset() { HDB = null; LS.set('hr_rows'); LS.set('staffx'); Object.assign(STAFFX, JSON.parse(STAFF0)); demoPeople(); hrForget(); }
+function demoReset() { HDB = null; LS.set('hr_rows'); LS.set('staffx'); Object.assign(STAFFX, JSON.parse(STAFF0)); demoPeople(); hrForget(); finReset(); }
 if (!GS) { const x = LS.get('staffx', null); if (x && PK.every(p => Array.isArray(x[p]))) { Object.assign(STAFFX, x); demoPeople(); } }
 const demoCode = code => { const M = demoRows(), k = Object.keys(M).find(x => x.startsWith('emp/') && M[x].code === code), s = k && demoStaff().find(y => y.id === k.slice(4) && y.on); return s || null; };
 A.demoMe = () => { const s = demoStaff().find(y => y.place === LX.p && !y.head); demoRows(); meIn('demo', s.id, LX.p); };

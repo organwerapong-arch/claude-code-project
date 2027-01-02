@@ -1,9 +1,9 @@
 /* The documents page: list, search, one document on screen and on paper, the owner's note, and the assistant. */
 const DF = { q: '', cat: '', d: '', ph: '', type: '', sort: 'no' };
-/* "hr" means HR and the owner only. HR also reads what managers read. */
-const lvSee = d => ME.on ? d.acc === 'sup' && !d.arch : (d.acc === 'hr' ? isHr() : can(d.acc) || isHr() && d.acc === 'mgr') && (!d.arch || can('owner'));
+/* "hr" means HR and the owner only, "fin" accounting and the owner only. HR also reads what managers read. */
+const lvSee = d => ME.on ? d.acc === 'sup' && !d.arch : (d.acc === 'hr' ? isHr() : d.acc === 'fin' ? isFin() : can(d.acc) || isHr() && d.acc === 'mgr') && (!d.arch || can('owner'));
 const docFind = id => docsOf(ST.prop).find(d => d.id === id && lvSee(d));
-const docDep = d => d.d === 'all' ? tr('allDept') : dn(d.d);
+const docDep = d => d.d === 'all' ? d.acc === 'fin' ? L(CATS.fin) : tr('allDept') : dn(d.d);
 
 /* ---------- search ---------- */
 const IX = {}, docIx = d => IX[d.id] || (IX[d.id] = { n: (d.n.join(' ') + ' ' + d.no).toLowerCase(), b: [0, 1, 2].map(i => docText(d, i)).join(' ').toLowerCase() });
@@ -24,27 +24,28 @@ function docScore(d, ws) { const x = docIx(d), b = x.b + ' ' + (d.note || '').to
 /** The best matches first, without the long tail of weak ones. */
 const docHits = (l, q, min) => { const ws = words(q), x = l.map(d => [d, docScore(d, ws)]).filter(z => z[1] > min).sort((a, b) => b[1] - a[1]); return x.filter(z => z[1] >= x[0][1] * .3).map(z => z[0]); };
 function docList() {
-  const at = d => d.d === 'all' ? -1 : DKEYS[ST.prop].indexOf(d.d), x = docsOf(ST.prop).filter(d => lvSee(d) && (!DF.cat || d.cat === DF.cat) && (!DF.d || d.d === DF.d || d.d === 'all') && (DF.ph === '' || String(d.ph) === DF.ph) && (!DF.type || d.type === DF.type)).sort((a, b) => at(a) - at(b));
+  const at = d => d.d === 'all' ? -1 : DKEYS[ST.prop].indexOf(d.d), x = docsOf(ST.prop).filter(d => lvSee(d) && (!DF.cat || d.cat === DF.cat) && (!DF.d || d.d === DF.d || d.d === 'all' && d.acc !== 'fin') && (DF.ph === '' || String(d.ph) === DF.ph) && (!DF.type || d.type === DF.type)).sort((a, b) => at(a) - at(b));
   const l = DF.q.trim() ? docHits(x, DF.q, 0) : x; return DF.sort === 'name' ? l.sort((a, b) => L(a.n).localeCompare(L(b.n))) : DF.sort === 'cat' ? l.sort((a, b) => a.cat.localeCompare(b.cat)) : l;
 }
 
 /* ---------- page ---------- */
 const docCard = d => `<button type="button" class="doc ${d.arch ? 'arch' : ''}" data-a="docOpen" data-x="${d.id}"><span class="ty t${d.type}">${d.type}</span><span><b>${h(d.n)}</b><small>${esc(docDep(d))} · ${h(DTYPES[d.type])}</small><small class="num">${d.no}${d.note ? ' ' + pill('soon', t('hasNote')) : ''}${d.acc !== 'sup' ? ' ' + pill('idle', t('acc_' + d.acc)) : ''}${d.arch ? ' ' + pill('idle', t('archived')) : ''}</small></span></button>`;
-const docRes = () => { const x = docList(); return `<p class="mut">${t('docN', x.length)}${Object.entries(DF).some(([k, v]) => k !== 'sort' && v) ? ' · ' + btn('docClr', '', t('clearF'), 'lnk') : ''}${x.length ? ' · ' + btn('docSet', '', t('docSet'), 'lnk outb') : ''}</p>${DF.cat === 'hr' && DF.sort === 'no' && !DF.q.trim() ? docGroups(x) : `<div class="docs ${ST.docv === 'list' ? 'list' : ''}">${x.map(docCard).join('')}</div>`}${x.length ? '' : empty(t('noDoc'), 'search')}`; };
-/** HR documents in the order of someone's time at work, each group with its own print button. */
-const docGroups = l => Object.entries(HRG).map(([k, n]) => [k, n, l.filter(d => d.g === k)]).filter(x => x[2].length).map(([k, n, x]) => `<section class="dgr"><h2>${h(n)} <small>${x.length}</small></h2>${btn('hrSet', k, ic('printer') + t('docSetG'), 'lnk outb')}<div class="docs ${ST.docv === 'list' ? 'list' : ''}">${x.map(docCard).join('')}</div></section>`).join('');
-const hrDocs = () => Object.keys(HRG).flatMap(k => docsOf(ST.prop).filter(d => d.g === k && lvSee(d)));
-A.hrSet = k => { const l = hrDocs().filter(d => !k || d.g === k); if (l.length) printOut(h(k ? HRG[k] : CATS.hr), docPaper(l)); };
+const docRes = () => { const x = docList(); return `<p class="mut">${t('docN', x.length)}${Object.entries(DF).some(([k, v]) => k !== 'sort' && v) ? ' · ' + btn('docClr', '', t('clearF'), 'lnk') : ''}${x.length ? ' · ' + btn('docSet', '', t('docSet'), 'lnk outb') : ''}</p>${DGS[DF.cat] && DF.sort === 'no' && !DF.q.trim() ? docGroups(x, DF.cat) : `<div class="docs ${ST.docv === 'list' ? 'list' : ''}">${x.map(docCard).join('')}</div>`}${x.length ? '' : empty(t('noDoc'), 'search')}`; };
+/** Document sets with groups of their own, in reading order. Each group has a print button. */
+const DGS = { hr: HRG, fin: FING };
+const docGroups = (l, c) => Object.entries(DGS[c]).map(([k, n]) => [k, n, l.filter(d => d.g === k)]).filter(x => x[2].length).map(([k, n, x]) => `<section class="dgr"><h2>${h(n)} <small>${x.length}</small></h2>${btn('grpSet', c + '|' + k, ic('printer') + t('docSetG'), 'lnk outb')}<div class="docs ${ST.docv === 'list' ? 'list' : ''}">${x.map(docCard).join('')}</div></section>`).join('');
+const grpDocs = c => { const l = docsOf(ST.prop).filter(lvSee); return Object.keys(DGS[c]).flatMap(k => l.filter(d => d.g === k)); };
+A.grpSet = x => { const [c, k] = x.split('|'), l = grpDocs(c).filter(d => !k || d.g === k); if (l.length) printOut(h(k ? DGS[c][k] : CATS[c]), docPaper(l)); };
 /* The tab on the HR page. */
-const hrDocRes = () => { const q = (HV.dq || '').trim(), l = q ? docHits(hrDocs(), q, 0) : hrDocs(); return !l.length ? empty(t('noDoc'), 'search') : q ? `<div class="docs">${l.map(docCard).join('')}</div>` : docGroups(l); };
-HVIEW.docs = () => `<p class="tip">${ic('lock')}<span>${t('hrDocsS')}</span></p><div class="hdb"><label class="srch">${ic('search')}<span class="sr">${t('search')}</span><input type="search" id="hdq" value="${esc(HV.dq || '')}" placeholder="${t('hrDocsPh')}" data-live="hrDocQ" autocomplete="off"></label>${btn('hrSet', '', ic('printer') + t('docSet'), 'btn outb')}</div><div id="hrdocs">${hrDocRes()}</div>`;
+const hrDocRes = () => { const q = (HV.dq || '').trim(), l = q ? docHits(grpDocs('hr'), q, 0) : grpDocs('hr'); return !l.length ? empty(t('noDoc'), 'search') : q ? `<div class="docs">${l.map(docCard).join('')}</div>` : docGroups(l, 'hr'); };
+HVIEW.docs = () => `<p class="tip">${ic('lock')}<span>${t('hrDocsS')}</span></p><div class="hdb"><label class="srch">${ic('search')}<span class="sr">${t('search')}</span><input type="search" id="hdq" value="${esc(HV.dq || '')}" placeholder="${t('hrDocsPh')}" data-live="hrDocQ" autocomplete="off"></label>${btn('grpSet', 'hr|', ic('printer') + t('docSet'), 'btn outb')}</div><div id="hrdocs">${hrDocRes()}</div>`;
 A.hrDocQ = v => { HV.dq = v; $('hrdocs').innerHTML = hrDocRes(); };
 VIEW.docs = () => {
   const all = docsOf(ST.prop).filter(lvSee);
   return `<div class="w pg"><div class="ph"><h1>${t('tab_docs')}</h1><div class="acts">${seg('docv', ST.docv || 'grid', [['grid', ic('layout-grid') + `<span class="sr">${t('grid2')}</span>`], ['list', ic('list') + `<span class="sr">${t('list')}</span>`]])}${btn('docPrint', '', ic('printer') + t('docReg'), 'btn outb')}</div></div>
   <div class="phs">${PHASES.map((x, i) => `<button type="button" data-a="docPh" data-x="${i}" aria-pressed="${DF.ph === String(i)}"><i></i><b>${h(x)}</b><small>${t('docN', all.filter(d => d.ph === i).length)}</small></button>`).join('')}</div>
   <div class="dbar"><label class="srch">${ic('search')}<span class="sr">${t('search')}</span><input type="search" id="docq" value="${esc(DF.q)}" placeholder="${t('searchPh')}" data-live="docQ" autocomplete="off"></label>
-  <select id="dcat" data-c="docCat" aria-label="${t('category')}">${opts([['', tr('allCat')], ...Object.entries(CATS).map(([k, v]) => [k, L(v)])], DF.cat)}</select><select id="ddep" data-c="docDep" aria-label="${t('dept')}">${opts([['', tr('allDept')], ...DKEYS[ST.prop].map(k => [k, dn(k)])], DF.d)}</select><select id="dtyp" data-c="docTyp" aria-label="${t('type')}">${opts([['', tr('allType')], ...Object.entries(DTYPES).map(([k, v]) => [k, L(v)])], DF.type)}</select><select id="dsort" data-c="docSort" aria-label="${t('sort')}">${opts([['no', tr('sortNo')], ['name', tr('sortName')], ['cat', tr('sortCat')]], DF.sort)}</select></div>
+  <select id="dcat" data-c="docCat" aria-label="${t('category')}">${opts([['', tr('allCat')], ...Object.entries(CATS).filter(([k]) => all.some(d => d.cat === k)).map(([k, v]) => [k, L(v)])], DF.cat)}</select><select id="ddep" data-c="docDep" aria-label="${t('dept')}">${opts([['', tr('allDept')], ...DKEYS[ST.prop].map(k => [k, dn(k)])], DF.d)}</select><select id="dtyp" data-c="docTyp" aria-label="${t('type')}">${opts([['', tr('allType')], ...Object.entries(DTYPES).map(([k, v]) => [k, L(v)])], DF.type)}</select><select id="dsort" data-c="docSort" aria-label="${t('sort')}">${opts([['no', tr('sortNo')], ['name', tr('sortName')], ['cat', tr('sortCat')]], DF.sort)}</select></div>
   <div id="docres">${docRes()}</div></div>`;
 };
 let nohitT;
@@ -67,7 +68,7 @@ function docBody(d, paper) {
   P.forEach((p, i) => {
     if (keep && i === end) { to(''); out += '<div class="keep">'; }
     if ('-*'.includes(p.t)) { to('ol'); n++; out += `<li class="${p.t === '*' ? 'must' : ''}">${single ? '' : `<b class="num">${many ? s + '.' + n : n}</b>`}<span>${p.t === '*' ? `<em>★<span class="sr">${t('docKey')}</span></em> ` : ''}${g(p.x)}</span></li>`; return; }
-    if (p.t === '!') { if (!paper && isHr()) { to(''); out += `<p class="dnt fhr">${ic('lock')}<span><b>${t('docHr')}</b> ${g(p.x)}</span></p>`; } return; }
+    if (p.t === '!') { if (!paper && (d.g in FING ? isFin() : isHr())) { to(''); out += `<p class="dnt fhr">${ic('lock')}<span><b>${t(d.g in FING ? 'docFin' : 'docHr')}</b> ${g(p.x)}</span></p>`; } return; }
     if (p.t === '^' || p.t === '&') { to('ul'); out += `<li class="bx"><i></i><span>${g(p.x)}</span>${p.t === '&' ? '<s></s>' : ''}</li>`; return; }
     to(''); if (p.t === '#') { s++; n = 0; out += `<h3>${many ? s + '. ' : ''}${g(p.x)}</h3>`; }
     else if (p.t === '.') out += `<p class="dnt">${g(p.x)}</p>`; else if (p.t === '?') out += `<p class="ln"><span>${g(p.x)}</span><i></i></p>${paper && p.more ? '<p class="ln"><i></i></p>'.repeat(p.more) : ''}`;
@@ -77,7 +78,7 @@ function docBody(d, paper) {
   if (P.some(p => p.t === '*')) out += `<p class="mut kl">★ ${t('docKey')}</p>`; if (paper && d.type !== 'FRM' && !P.some(p => p.t === '%')) out += `<div class="sgn"><div>${t('docOkBy')}<br>${t('docSignD')}</div></div>`; return out;
 }
 const docMeta = d => `${d.no} · ${h(DTYPES[d.type])} · ${esc(docDep(d))} · ${t('updated')} ${fd(docDay(d))}`;
-A.docOpen = id => { const d = docFind(id); if (!d) return; if (ST.user && d.acc !== 'hr') log('doc', id); dlg(h(d.n), `<p class="mut">${docMeta(d)}</p><div class="dv">${docBody(d)}</div><p class="mut">${t('docBase')}</p>`, (can('owner') ? btn('docEdit', id, ic('edit') + t('edit')) : '') + btn('docCopy', id, ic('copy') + t('copy')) + btn('docOne', id, ic('printer') + t('print'), 'btn pri outb'), 'wide'); };
+A.docOpen = id => { const d = docFind(id); if (!d) return; if (ST.user && d.acc !== 'hr' && d.acc !== 'fin') log('doc', id); dlg(h(d.n), `<p class="mut">${docMeta(d)}</p><div class="dv">${docBody(d)}</div><p class="mut">${t('docBase')}</p>`, (can('owner') || isFin() && d.acc === 'fin' ? btn('docEdit', id, ic('edit') + t('edit')) : '') + btn('docCopy', id, ic('copy') + t('copy')) + btn('docOne', id, ic('printer') + t('print'), 'btn pri outb'), 'wide'); };
 A.docCopy = async id => { const d = docFind(id); try { await navigator.clipboard.writeText([L(d.n), d.no, d.note, docText(d, LPOS[ST.lang])].filter(Boolean).join('\n')); toast(tr('copied'), 'ok'); } catch (e) { toast(tr('copyFail'), 'bad'); } };
 
 /* ---------- on paper ---------- */
@@ -89,7 +90,7 @@ A.docSet = () => { const l = docList(); if (l.length) printOut(t('tab_docs') + (
 A.docPrint = () => printOut(t('docReg'), `<table><tr><th>${t('docNo')}</th><th>${t('title')}</th><th>${t('category')}</th><th>${t('dept')}</th><th>${t('type')}</th><th>${t('updated')}</th></tr>${docList().map(d => `<tr><td>${d.no}</td><td>${h(d.n)}</td><td>${h(CATS[d.cat])}</td><td>${esc(docDep(d))}</td><td>${h(DTYPES[d.type])}</td><td>${fd(docDay(d))}</td></tr>`).join('')}</table>`);
 
 /* ---------- the owner's settings for a document ---------- */
-A.docEdit = id => { const d = docFind(id); DL = { cat: d.cat, acc: d.acc, ph: String(d.ph), arch: d.arch || 0, note: d.note || '' }; dlg(t('edit') + ' · ' + h(d.n), `${field(t('docNote'), `<textarea id="deN" rows="5" maxlength="1500" data-m="D.note" placeholder="${t('docNotePh')}">${esc(DL.note)}</textarea>`)}<p class="mut">${t('docNoteS')}</p><div class="g2">${field(t('category'), `<select id="deC" data-m="D.cat">${opts(Object.entries(CATS).map(([k, v]) => [k, L(v)]), d.cat)}</select>`)}${field(t('phase'), `<select id="deP" data-m="D.ph">${opts(PHASES.map((x, i) => [i, L(x)]), d.ph)}</select>`)}</div>${field(t('whoSees'), `<select id="deA" data-m="D.acc">${opts(['sup', 'mgr', 'area', 'hr', 'owner'].map(k => [k, tr('acc_' + k)]), d.acc)}</select>`)}<label class="cb"><input type="checkbox" id="deH" data-m="D.arch" ${d.arch ? 'checked' : ''}> ${t('hideDoc')}</label>`, btn('docSave', id, t('save'), 'btn pri')); };
+A.docEdit = id => { const d = docFind(id); DL = { cat: d.cat, acc: d.acc, ph: String(d.ph), arch: d.arch || 0, note: d.note || '' }; dlg(t('edit') + ' · ' + h(d.n), `${field(t('docNote'), `<textarea id="deN" rows="5" maxlength="1500" data-m="D.note" placeholder="${t('docNotePh')}">${esc(DL.note)}</textarea>`)}<p class="mut">${t('docNoteS')}</p>${can('owner') ? `<div class="g2">${field(t('category'), `<select id="deC" data-m="D.cat">${opts(Object.entries(CATS).map(([k, v]) => [k, L(v)]), d.cat)}</select>`)}${field(t('phase'), `<select id="deP" data-m="D.ph">${opts(PHASES.map((x, i) => [i, L(x)]), d.ph)}</select>`)}</div>${field(t('whoSees'), `<select id="deA" data-m="D.acc">${opts(['sup', 'mgr', 'area', 'hr', 'fin', 'owner'].map(k => [k, tr('acc_' + k)]), d.acc)}</select>`)}<label class="cb"><input type="checkbox" id="deH" data-m="D.arch" ${d.arch ? 'checked' : ''}> ${t('hideDoc')}</label>` : ''}`, btn('docSave', id, t('save'), 'btn pri')); };
 A.docSave = id => { const was = db().docs[id] || {}, note = String(DL.note || '').trim(), v = { cat: DL.cat, acc: DL.acc, ph: +DL.ph, arch: DL.arch }; if (note) v.note = note; const day = note !== (was.note || '') ? today() : was.day; if (day) v.day = day; db().docs[id] = v; commit(); closeDlg(); redraw(); toast(tr('saved'), 'ok'); };
 
 /* ---------- on a person's own phone ---------- */

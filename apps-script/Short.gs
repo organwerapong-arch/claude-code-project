@@ -7,16 +7,19 @@ function apiLoad(x) { return app_().apiLoad(x); }
 function apiSync(x) { return app_().apiSync(x); }
 function apiPhoto(x) { return app_().apiPhoto(x); }
 function apiHr(x) { return app_().apiHr(x); }
+function apiFin(x) { return app_().apiFin(x); }
 
 const FROM = 'https://raw.githubusercontent.com/organwerapong-arch/claude-code-project/main/apps-script/parts/';
-const PARTS = { server: 'sN_esY-4doUC08Adt2zJdO4cG1qk9SujzAhP-MNFBrM=', page: 'oFejKaJPK40SxfqtFjIoIb161QIjJNCBy6WQ1fr9g40=' };
+const PARTS = { server: '_LqnImSuoPyQSJgE_0ZXUrsKpEHOys4tjzRqyYn-k-A=', page: 'xq3NGLw01ULDCzGk3vhQaRSOS1_6M2uzGQwP0s75llQ=' };
 const sheets_ = () => SpreadsheetApp.create('');  /* never run: makes Google ask for Sheets too */
 const good_ = (k, s) => Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)) === PARTS[k];
 
-/* One part of the app: from this Drive, or from GitHub the first time. Used only if its fingerprint is right. */
+/* One part of the app: from this Drive, or from GitHub the first time. Used only if its fingerprint is right.
+   The server part waits in the cache in pieces, because one entry there holds 100 KB. */
 function part_(k) {
   const C = CacheService.getScriptCache(), P = PropertiesService.getScriptProperties(), key = 'part_' + PARTS[k];
-  let s = k === 'server' ? C.get(key) : null; if (s) return s;
+  let s = null; const n = k === 'server' ? Number(C.get(key)) : 0, had = []; for (let i = 0; i < n; i++) had.push(C.get(key + '_' + i));
+  if (n && had.every(Boolean)) return had.join('');
   const id = P.getProperty(key);
   if (id) { try { s = DriveApp.getFileById(id).getBlob().getDataAsString('UTF-8'); } catch (e) { s = null; } }
   if (!s || !good_(k, s)) {
@@ -25,7 +28,7 @@ function part_(k) {
     if (!P.getProperty('APP_DIR')) P.setProperty('APP_DIR', DriveApp.createFolder('Davoni & Namkhan Workspace').getId());
     P.setProperty(key, DriveApp.getFolderById(P.getProperty('APP_DIR')).createFile('code-' + k + '.txt', s).getId());
   }
-  if (k === 'server') C.put(key, s, 21600);
+  if (k === 'server') { const a = s.match(/[\s\S]{1,30000}/g); a.forEach((x, i) => C.put(key + '_' + i, x, 21600)); C.put(key, String(a.length), 21600); }
   return s;
 }
-const app_ = () => new Function('page_', part_('server') + '\nreturn { setup, ownerCode, doGet, apiLogin, apiLoad, apiSync, apiPhoto, apiHr };')(() => part_('page'));
+const app_ = () => new Function('page_', part_('server') + '\nreturn { setup, ownerCode, doGet, apiLogin, apiLoad, apiSync, apiPhoto, apiHr, apiFin };')(() => part_('page'));

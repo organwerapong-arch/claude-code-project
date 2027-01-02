@@ -14,6 +14,8 @@ Start a local server in the repository root, then run any of these (Playwright w
     node tests/t_hr.js              # shifts, leave, overtime and pay, worked out by hand and compared
     node tests/t_people.js 1        # the people pages with sample data (parts 1 to 4; 4 is who may do what)
     node tests/sweep_people.js 360  # layout of every people page and dialog (360, 400, 700, 1280)
+    node tests/t_fin.js 1           # accounting: 1 the rules, 2 the accountant's day, 3 the owner, the reports, who sees what
+    node tests/sweep_fin.js 360     # layout of every accounting page and dialog (360, 400, 700, 1280)
     node tests/t_frame.js           # saving files and AI answers inside Claude
 
 For the Google Apps Script version no local server is needed. Build it first; both tests use the stand-in for Google's
@@ -22,7 +24,9 @@ services in `gas.js`, so they do not prove that the real service behaves the sam
     node apps-script/build.js
     node tests/t_server.js          # codes, rights, merging, pictures, archive
     node tests/t_hrserver.js        # who may see and change people's records, staff codes, clock device
+    node tests/t_finserver.js       # accounting on the Google side: its own tab, rights, two payments of one bill
     node tests/t_gspeople.js        # owner, HR, manager, own phone and house clock at once
+    node tests/t_gsfin.js           # accountant, owner, manager and head of department at once; a save whose answer is lost
     node tests/t_phone.js           # the install page (app/) on each kind of phone, and the app inside it
     node tests/t_short.js           # the short version for phones
     GS=Short.gs node tests/t_gs.js  # GS=Short.gs runs t_server or t_gs on the short version

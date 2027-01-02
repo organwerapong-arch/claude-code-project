@@ -2,13 +2,13 @@
 
 /* ================= my own page ================= */
 async function meIn(tok, id, p) {
-  Object.assign(ME, { on: 1, tok, id: id || String(tok).split('.')[0].slice(2), p: p || ST.prop, err: '' }); KIO.on = 0; ST.user = null; LS.set('stok', { t: tok, id: ME.id, p: ME.p }); hrForget(); ST.prop = ME.p; saveUI(); render(); scrollTo(0, 0); await meLoad();
+  Object.assign(ME, { on: 1, tok, id: id || String(tok).split('.')[0].slice(2), p: p || ST.prop, err: '' }); KIO.on = 0; ST.user = null; LS.set('stok', { t: tok, id: ME.id, p: ME.p }); hrForget(); finForget(); ST.prop = ME.p; saveUI(); render(); scrollTo(0, 0); await meLoad();
 }
 async function meLoad(ym) {
   try { const r = await hrCall('load', { ym }); if (!ME.on) return; ME.err = ''; ME.p = ST.prop = r.place; WHO[r.me.id] = r.me; srvClock(r.now); hrTake(ME.p, r); render(); }
   catch (e) { if (!ME.on) return; if (e.code === 'AUTH') return meOut(tr('eSession')); ME.err = hrWhy(e); if (!HR[ST.prop]) render(); else toast(ME.err, 'bad'); }
 }
-function meOut(msg) { ME.on = 0; ME.tok = null; LS.set('stok'); hrForget(); closeDlg(); LX = { p: ST.prop, msg: msg || '' }; render(); scrollTo(0, 0); }
+function meOut(msg) { ME.on = 0; ME.tok = null; LS.set('stok'); hrForget(); finForget(); closeDlg(); LX = { p: ST.prop, msg: msg || '' }; render(); scrollTo(0, 0); }
 A.meOut = () => meOut(); A.meAgain = () => meLoad();
 /** Follows Google's clock, so a wrong clock on a phone does no harm. */
 function srvClock(now) { if (!GS || !now) return; const off = dparse(now.d).getTime() + now.m * 6e4 + 3e4 - Date.now(); if (Math.abs(off - CLK) > 6e4) CLK = off; }
@@ -63,4 +63,4 @@ setInterval(() => { const e = $('clk'); if (e) e.textContent = nowHM(); }, 5000)
 setInterval(() => { if (document.visibilityState !== 'visible' || $('dlg').open || HBUSY) return; if (KIO.on) kioLoad(); else if (ME.on) meLoad(); }, 3e5);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || $('dlg').open || HBUSY) return; if (KIO.on) kioLoad(); else if (ME.on && HR[ST.prop]) meLoad(); });
 /** First screen of this device. */
-function start() { if (!OURS) { $('root').innerHTML = `<div class="boot"><p>${t('badTop')}</p></div>`; return; } if (HOST) window.top.postMessage('davoni:ready', '*'); const k = LS.get('ktok', null), s = LS.get('stok', null); if (k && k.t) return kioIn(k.t, k.p); if (s && s.t) return meIn(s.t, s.id, s.p); if (GS) Sync.boot(); else { render(); hrWarm(); } }
+function start() { if (!OURS) { $('root').innerHTML = `<div class="boot"><p>${t('badTop')}</p></div>`; return; } if (HOST) window.top.postMessage('davoni:ready', '*'); const k = LS.get('ktok', null), s = LS.get('stok', null); if (k && k.t) return kioIn(k.t, k.p); if (s && s.t) return meIn(s.t, s.id, s.p); if (GS) Sync.boot(); else { render(); hrWarm(); finWarm(); } }

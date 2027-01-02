@@ -1,7 +1,7 @@
 /* The Google side on its own: codes, rights, merging, pictures, archive. */
 const { world } = require('./gas'); let n = 0, f = 0; const ok = (c, m) => { n++; if (!c) { f++; console.log('FAIL', m); } };
 const W = world(); W.run('setup'); W.run('setup'); ok(Object.keys(W.books).length === 1, 'setup twice makes one book'); ok(W.logs.every(x => !/ERROR/.test(x)), 'setup log ' + W.logs);
-const codes = W.sheet('ผู้ใช้').rows.slice(1).map(r => r[0]); ok(codes.length === 7 && new Set(codes).size === 7 && codes.every(c => /^\d{6}$/.test(c)), 'seven different codes');
+const codes = W.sheet('ผู้ใช้').rows.slice(1).map(r => r[0]); ok(codes.length === 8 && new Set(codes).size === 8 && codes.every(c => /^\d{6}$/.test(c)), 'eight different codes');
 const C = { owner: W.code('เจ้าของ', 'ทั้งสองแห่ง'), mgr: W.code('ผู้จัดการ', 'Davoni Hotel'), sup: W.code('หัวหน้าแผนก', 'Davoni Hotel'), hrp: W.code('ฝ่ายบุคคล (HR)', 'ทั้งสองแห่ง'), area: W.code('ผู้จัดการพื้นที่', 'ทั้งสองแห่ง') };
 const inn = (code, p, dev) => W.api('apiLogin', { code, p, dev: dev || 'd1' }), T = {}; Object.keys(C).forEach(k => { const r = inn(C[k], 'davoni'); ok(r.t, k + ' signs in'); T[k] = r.t; });
 ok(inn(C.sup, 'namkhan').err === 'PLACE', 'supervisor kept to own property'); ok(inn('1001', 'davoni').err === 'CODE', 'sample code refused'); ok(inn('', 'davoni').err === 'CODE', 'empty code refused');

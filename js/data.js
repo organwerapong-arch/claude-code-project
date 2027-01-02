@@ -198,10 +198,10 @@ const STAFF = {
     n16;sto;จินดา|ຈິນດາ|Chinda;1
     n17;pub;บุนทัน|ບຸນທັນ|Bounthan;1`),
 };
-const LEVELS = { owner: _('เจ้าของ|ເຈົ້າຂອງ|Owner'), area: _('ผู้จัดการพื้นที่|ຜູ້ຈັດການເຂດ|Area manager'), mgr: _('ผู้จัดการ|ຜູ້ຈັດການ|Manager'), sup: _('หัวหน้าแผนก|ຫົວໜ້າພະແນກ|Supervisor'), hr: _('ฝ่ายบุคคล (HR)|ຝ່າຍບຸກຄະລາກອນ (HR)|HR') };
-const RANK = { sup: 1, hr: 1, mgr: 2, area: 3, owner: 4 };   /* HR stands beside the ladder, see isHr() */
+const LEVELS = { owner: _('เจ้าของ|ເຈົ້າຂອງ|Owner'), area: _('ผู้จัดการพื้นที่|ຜູ້ຈັດການເຂດ|Area manager'), mgr: _('ผู้จัดการ|ຜູ້ຈັດການ|Manager'), sup: _('หัวหน้าแผนก|ຫົວໜ້າພະແນກ|Supervisor'), hr: _('ฝ่ายบุคคล (HR)|ຝ່າຍບຸກຄະລາກອນ (HR)|HR'), acc: _('ฝ่ายบัญชีการเงิน|ຝ່າຍບັນຊີການເງິນ|Accounting') };
+const RANK = { sup: 1, hr: 1, acc: 1, mgr: 2, area: 3, owner: 4 };   /* HR and accounting stand beside the ladder, see isHr() and isFin() */
 /* Sample sign-in codes. In real use these live on the server only. */
-const USERS = { 1001: { id: 'u1', lv: 'owner', n: _('คุณวีระ|ທ່ານວີຣະ|Vira') }, 2002: { id: 'u2', lv: 'area', n: _('คุณอานง|ທ່ານອານົງ|Anong') }, 3003: { id: 'u3', lv: 'mgr', n: _('คุณสุดา|ທ່ານສຸດາ|Souda') }, 4004: { id: 'u4', lv: 'sup', n: _('คุณโจ|ທ່ານໂຈ|Jo') }, 5005: { id: 'u5', lv: 'hr', n: _('คุณมะนี|ທ່ານມະນີ|Mani') } };
+const USERS = { 1001: { id: 'u1', lv: 'owner', n: _('คุณวีระ|ທ່ານວີຣະ|Vira') }, 2002: { id: 'u2', lv: 'area', n: _('คุณอานง|ທ່ານອານົງ|Anong') }, 3003: { id: 'u3', lv: 'mgr', n: _('คุณสุดา|ທ່ານສຸດາ|Souda') }, 4004: { id: 'u4', lv: 'sup', n: _('คุณโจ|ທ່ານໂຈ|Jo') }, 5005: { id: 'u5', lv: 'hr', n: _('คุณมะนี|ທ່ານມະນີ|Mani') }, 6006: { id: 'u6', lv: 'acc', n: _('คุณแก้ว|ທ່ານແກ້ວ|Keo') } };
 
 /* SOP evaluation: shared lines first, then the department's own. */
 const SOPALL = items(`
@@ -271,10 +271,24 @@ const SOPD = {
 };
 const sopItems = d => [...SOPALL.map((x, i) => ({ ...x, k: 'a' + i })), ...SOPD[d]];
 
-const CATS = { sop: _('คู่มือมาตรฐาน|ຄູ່ມືມາດຕະຖານ|Standards'), hr: _('เอกสาร HR|ເອກະສານ HR|HR documents'), safe: _('ความปลอดภัย|ຄວາມປອດໄພ|Safety'), menu: _('เมนูและสูตร|ເມນູ ແລະ ສູດ|Menus and recipes'), ops: _('แบบฟอร์มงาน|ແບບຟອມວຽກ|Work forms') };
+const CATS = { sop: _('คู่มือมาตรฐาน|ຄູ່ມືມາດຕະຖານ|Standards'), hr: _('เอกสาร HR|ເອກະສານ HR|HR documents'), fin: _('บัญชีการเงิน|ບັນຊີການເງິນ|Accounting'), safe: _('ความปลอดภัย|ຄວາມປອດໄພ|Safety'), menu: _('เมนูและสูตร|ເມນູ ແລະ ສູດ|Menus and recipes'), ops: _('แบบฟอร์มงาน|ແບບຟອມວຽກ|Work forms') };
 const PHASES = [_('ก่อนเปิด|ກ່ອນເປີດ|Pre-opening'), _('ทดลองเปิด|ທົດລອງເປີດ|Soft opening'), _('เปิดบริการ|ເປີດບໍລິການ|In operation'), _('ทบทวนรอบปี|ທົບທວນຮອບປີ|Yearly review')];
 /* Search helpers: words that mean the same thing. */
 const SYN = rows(`
+  เงินสดย่อย|ເງິນສົດຍ່ອຍ|petty cash
+  ใบแจ้งหนี้|วางบิล|ໃບແຈ້ງໜີ້|invoice|billing
+  ภาษี|ອາກອນ|ພາສີ|tax|vat|มูลค่าเพิ่ม|ມູນຄ່າເພີ່ມ
+  กระทบยอด|ກວດທຽບ|reconcil|ธนาคาร|ທະນາຄານ|bank
+  ลูกหนี้|ລູກໜີ້|debtor|receivable|ค้างชำระ|ຄ້າງຊຳລະ
+  เจ้าหนี้|ເຈົ້າໜີ້|payable|supplier
+  มัดจำ|ມັດຈຳ|deposit
+  คืนเงิน|ຄືນເງິນ|refund
+  แลกเงิน|อัตราแลกเปลี่ยน|ອັດຕາແລກປ່ຽນ|exchange rate|currency
+  เงินทดรอง|ເງິນທົດລອງ|advance
+  ตู้นิรภัย|ตู้เซฟ|ຕູ້ນິລະໄພ|safe box|cash safe
+  ทรัพย์สิน|ຊັບສິນ|fixed asset|asset register
+  งบประมาณ|ງົບປະມານ|budget
+  ปิดบัญชี|ປິດບັນຊີ|month-end|closing the books
   ห้องพัก|ทำห้อง|ຫ້ອງພັກ|guest room
   ไฟไหม้|ດັບເພີງ|ดับเพลิง|ໄຟໄໝ້|fire|อพยพ|ອົບພະຍົບ|evacuation|evacuate
   น้ำมันทอด|ນ້ຳມັນທອດ|frying oil|tpm

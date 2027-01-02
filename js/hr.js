@@ -25,7 +25,7 @@ function hrTake(p, r) {
 }
 const hrForget = () => { PK.forEach(p => { delete HR[p]; }); Object.assign(HV, { tab: 'now', ym: '', q: '', dep: '', lf: 'wait', sf: null, all: 0 }); };
 /** Gets this property's records ready in the background, for the counts, the schedule check and the leave list. */
-const hrWarm = () => { const p = ST.prop; if (ST.user && can('sup') && !HR[p]) hrLoad(p, undefined, 1).then(x => { if (x && ST.user) { Sync.stale = true; Sync.refresh(); } }); };
+const hrWarm = () => { const p = ST.prop; if (ST.user && ST.user.lv !== 'acc' && !HR[p]) hrLoad(p, undefined, 1).then(x => { if (x && ST.user) { Sync.stale = true; Sync.refresh(); } }); };
 /** Fetches a month and the one before it. Resolves to true when something new came in. */
 async function hrLoad(p, ym, quiet) {
   const H = HR[p], who = ST.user && ST.user.id;

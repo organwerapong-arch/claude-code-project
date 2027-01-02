@@ -72,16 +72,19 @@ function signIn(code) {
   const u = Object.prototype.hasOwnProperty.call(USERS, code) ? USERS[code] : null;
   if (!u) { fails.n++; if (fails.n >= 6) fails = { n: 0, until: Date.now() + 9e5 }; LS.set('fails', fails); LX.msg = tr('eCodeBad'); return render(); }
   fails = { n: 0, until: 0 }; LS.set('fails', fails);
-  ST.user = { id: u.id, lv: u.lv }; ST.prop = LX.p; ST.tab = tabsFor()[0][0]; LX.msg = ''; saveUI(); log('login'); render(); scrollTo(0, 0); hrWarm();
+  ST.user = { id: u.id, lv: u.lv }; ST.prop = LX.p; ST.tab = tabsFor()[0][0]; LX.msg = ''; saveUI(); log('login'); render(); scrollTo(0, 0); hrWarm(); finWarm();
 }
-A.logout = () => { if (GS && Sync.tok) { const n = Sync.pending(); if (n && !Sync.sure) { Sync.sure = 1; setTimeout(() => { Sync.sure = 0; }, 6000); PK.forEach(p => Sync.flush(p)); return toast(tr('eUnsent', n), 'bad'); } Sync.forget(); } closeDlg(); LX = { p: ST.prop, msg: '' }; ST.user = null; FM = null; AU = {}; DL = {}; hrForget(); CH.msgs = []; Object.assign(DF, { q: '', cat: '', d: '', ph: '', type: '' }); FBN = { kind: 'bug', tx: '', ph: '' }; saveUI(); render(); };
-A.prop = p => { if (p === ST.prop || !both()) return; ST.prop = p; FM = null; AU = {}; closeDlg(); saveUI(); render(); scrollTo(0, 0); hrWarm(); };
+A.logout = () => { if (GS && Sync.tok) { const n = Sync.pending(); if (n && !Sync.sure) { Sync.sure = 1; setTimeout(() => { Sync.sure = 0; }, 6000); PK.forEach(p => Sync.flush(p)); return toast(tr('eUnsent', n), 'bad'); } Sync.forget(); } closeDlg(); LX = { p: ST.prop, msg: '' }; ST.user = null; FM = null; AU = {}; DL = {}; hrForget(); finForget(); CH.msgs = []; Object.assign(DF, { q: '', cat: '', d: '', ph: '', type: '' }); FBN = { kind: 'bug', tx: '', ph: '' }; saveUI(); render(); };
+A.prop = p => { if (p === ST.prop || !both()) return; ST.prop = p; FM = null; AU = {}; closeDlg(); FV.sf = null; FV.dr = {}; FV.err = ''; saveUI(); render(); scrollTo(0, 0); hrWarm(); finWarm(); };
 
 /* ---------- frame ---------- */
-const TABS = [['home', 'home'], ['checks', 'checklist'], ['dash', 'chart-bar', 'mgr'], ['sop', 'clipboard-check'], ['docs', 'files'], ['staff', 'calendar-week'], ['hr', 'users'], ['fb', 'message-report'], ['stats', 'report-analytics', 'mgr']];
-/** HR works with people only, so it skips the daily checks. */
-const tabsFor = () => ST.user.lv === 'hr' ? ['hr', 'staff', 'docs', 'fb'].map(k => TABS.find(x => x[0] === k)) : TABS.filter(x => x[0] === 'hr' ? isHr() : !x[2] || can(x[2]));
-const phoneTabs = () => ST.user.lv === 'hr' ? ['hr', 'staff', 'docs', 'fb'] : ['home', 'checks', 'sop', 'staff'];
+const TABS = [['home', 'home'], ['checks', 'checklist'], ['dash', 'chart-bar', 'mgr'], ['sop', 'clipboard-check'], ['docs', 'files'], ['staff', 'calendar-week'], ['hr', 'users'], ['fin', 'wallet'], ['fb', 'message-report'], ['stats', 'report-analytics', 'mgr']];
+/** HR works with people and accounting with money, so both skip the daily checks. */
+const OWNTABS = { hr: ['hr', 'staff', 'docs', 'fb'], acc: ['fin', 'docs', 'fb'] };
+const tabsFor = () => OWNTABS[ST.user.lv] ? OWNTABS[ST.user.lv].map(k => TABS.find(x => x[0] === k)) : TABS.filter(x => x[0] === 'hr' ? isHr() : x[0] === 'fin' ? finMay() : !x[2] || can(x[2]));
+const phoneTabs = () => OWNTABS[ST.user.lv] || ['home', 'checks', 'sop', 'staff'];
+/** Managers find only the accounting checklist behind that tab, so it is called that. */
+const tabKey = k => 'tab_' + (k === 'fin' && !isFin() ? 'finCk' : k);
 /** Weeks of this property that wait for HR, or that came back to the manager. */
 const schTodo = p => Object.entries(db(p).appr).filter(([w, x]) => w >= addD(today(), -7) && (isHr() ? x.st === 'sent' : can('mgr') && x.st === 'back'));
 function badge(k) {
@@ -89,6 +92,7 @@ function badge(k) {
   if (k === 'sop' && can('mgr')) return db().audits.filter(a => a.st === 'submitted').length;
   if (k === 'sop') return db().audits.filter(a => a.st === 'returned' && a.by === ST.user.id).length;
   if (k === 'hr') return hWaiting().length;
+  if (k === 'fin') return fBadge();
   if (k === 'staff') return schTodo(ST.prop).length + (isHr() ? 0 : hWaiting().length);
   if (k === 'fb' && can('area')) return db().fb.filter(x => x.st === 'open').length;
   return 0;
@@ -99,23 +103,23 @@ function shell() {
   return `<header class="top"><div class="w topin"><button type="button" class="hl" data-a="go" data-x="${tb[0][0]}" aria-label="${esc(PROPS[ST.prop].full)}">${headLogo(ST.prop)}</button>
     ${both() ? `<div class="seg props" role="group" aria-label="${t('property')}">${PK.map(p => `<button type="button" data-a="prop" data-x="${p}" aria-pressed="${p === ST.prop}">${mark(p, 'pm')}<span>${esc(PROPS[p].name)}</span></button>`).join('')}</div>` : ''}
     <div class="tr">${langSeg()}${btn('bell', '', ic('bell') + (nB ? `<i class="bn">${nB}</i>` : ''), 'ib bell', `aria-label="${t('alerts')}"`)}<div class="who"><b>${h(u.n)}</b><span>${h(LEVELS[u.lv])}</span></div>${btn('logout', '', ic('logout'), 'ib lo', `aria-label="${t('logout')}" title="${t('logout')}"`)}</div></div>
-    <nav class="w tabs" aria-label="${t('menu')}">${tb.map(([k, i]) => `<button type="button" data-a="go" data-x="${k}" ${k === ST.tab ? 'aria-current="page"' : ''}>${ic(i)}<span>${t('tab_' + k)}</span>${b(k)}</button>`).join('')}</nav></header>
+    <nav class="w tabs ${tb.length > 9 ? 'many' : ''}" aria-label="${t('menu')}">${tb.map(([k, i]) => `<button type="button" data-a="go" data-x="${k}" ${k === ST.tab ? 'aria-current="page"' : ''}>${ic(i)}<span>${t(tabKey(k))}</span>${b(k)}</button>`).join('')}</nav></header>
   <main id="main"></main>
   <footer class="foot"><div class="w">${mark(ST.prop, 'fm')}<span>${esc(PROPS[ST.prop].full)}</span>${GS ? '' : `<span class="demo">${t('demoNote')}</span>`}${!GS && can('owner') ? btn('resetAsk', '', ic('history') + t('resetDemo'), 'lnk') : ''}</div></footer>
   ${btn('chat', '', ic('message-chatbot') + `<span>${t('askDocs')}</span>`, 'fab')}
-  <nav class="bot" aria-label="${t('menu')}">${phone.map(k => { const x = TABS.find(y => y[0] === k); return `<button type="button" data-a="go" data-x="${k}" ${k === ST.tab ? 'aria-current="page"' : ''}>${ic(x[1])}<span>${t('tab_' + k)}</span>${b(k)}</button>`; }).join('')}<button type="button" data-a="more" data-x="" ${phone.includes(ST.tab) ? '' : 'aria-current="page"'}>${ic('dots')}<span>${t('more')}</span></button></nav>
+  <nav class="bot" style="grid-template-columns:repeat(${phone.length + 1},1fr)" aria-label="${t('menu')}">${phone.map(k => { const x = TABS.find(y => y[0] === k); return `<button type="button" data-a="go" data-x="${k}" ${k === ST.tab ? 'aria-current="page"' : ''}>${ic(x[1])}<span>${t(tabKey(k))}</span>${b(k)}</button>`; }).join('')}<button type="button" data-a="more" data-x="" ${phone.includes(ST.tab) ? '' : 'aria-current="page"'}>${ic('dots')}<span>${t('more')}</span></button></nav>
   <div id="off" class="off" hidden>${ic('wifi-off')}<span></span></div>`;
 }
-A.more = () => dlg(t('menu'), `<div class="mlist">${tabsFor().filter(x => !phoneTabs().includes(x[0])).map(([k, i]) => btn('go', k, ic(i) + `<span>${t('tab_' + k)}</span>` + ic('chevron-right'), 'mi')).join('')}${phoneBtn('mi')}${btn('logout', '', ic('logout') + `<span>${t('logout')}</span>`, 'mi')}</div><p class="mut">${h(WHO[ST.user.id].n)} · ${h(LEVELS[ST.user.lv])}</p>`);
-function draw() { const m = $('main'); if (m) m.innerHTML = (VIEW[ST.tab] || VIEW.home)(); m?.querySelectorAll('canvas[data-sig]').forEach(sigInit); netBar(); }
+A.more = () => dlg(t('menu'), `<div class="mlist">${tabsFor().filter(x => !phoneTabs().includes(x[0])).map(([k, i]) => btn('go', k, ic(i) + `<span>${t(tabKey(k))}</span>` + ic('chevron-right'), 'mi')).join('')}${phoneBtn('mi')}${btn('logout', '', ic('logout') + `<span>${t('logout')}</span>`, 'mi')}</div><p class="mut">${h(WHO[ST.user.id].n)} · ${h(LEVELS[ST.user.lv])}</p>`);
+function draw() { const m = $('main'); if (m) m.innerHTML = (VIEW[ST.tab] || VIEW.home)(); m?.querySelectorAll('canvas[data-sig]').forEach(sigInit); m?.querySelectorAll('.chips.scroll').forEach(e => { const c = e.querySelector('[aria-pressed=true]'); if (c && c.offsetLeft + c.offsetWidth > e.clientWidth) e.scrollLeft = c.offsetLeft - e.offsetLeft - 60; }); m?.querySelectorAll('[data-end]').forEach(e => { e.scrollLeft = e.scrollWidth; }); netBar(); }
 function render() {
   document.documentElement.lang = ST.lang; document.body.dataset.p = ST.user ? ST.prop : LX.p; document.body.dataset.v = ST.user ? ST.tab : 'login';
   if (ST.user && !USERS[Object.keys(USERS).find(c => USERS[c].id === ST.user.id)]) ST.user = null;
   if (ST.user && !tabsFor().some(x => x[0] === ST.tab)) ST.tab = tabsFor()[0][0];
-  document.title = ST.user ? tr('tab_' + ST.tab) + ' · ' + PROPS[ST.prop].name : tr('appName');
+  document.title = ST.user ? tr(tabKey(ST.tab)) + ' · ' + PROPS[ST.prop].name : tr('appName');
   if (KIO.on || ME.on) { document.body.dataset.p = ST.prop; document.body.dataset.v = 'self'; document.title = tr(KIO.on ? 'kioT' : 'meTitle') + ' · ' + PROPS[ST.prop].name; }
   $('root').innerHTML = KIO.on ? kioView() : ME.on ? meView() : ST.user ? shell() : loginView();
-  if (ST.user) draw();
+  if (ST.user) { draw(); const n = document.querySelector('.tabs'), c = n && n.querySelector('[aria-current]'); if (c && n.scrollWidth > n.clientWidth) n.scrollLeft = c.offsetLeft - n.offsetLeft - 60; }
 }
 /** Redraw after a change without losing the place on the page. */
 function redraw() { const y = scrollY, id = document.activeElement?.id; render(); scrollTo(0, y); if (id && id !== 'main') $(id)?.focus({ preventScroll: true }); }
@@ -128,7 +132,8 @@ A.reset = () => { PK.forEach(p => { LS.set('db_' + p); delete DBS[p]; }); demoRe
 
 /* ---------- what needs doing ---------- */
 function lanes(p) {
-  const bad = [], soon = [], follow = [], D = db(p), d = today();
+  if (ST.user.lv === 'acc') return { bad: [], soon: [], follow: fTodo(p) };
+  const bad = [], soon = [], follow = fTodo(p), D = db(p), d = today();
   FKEYS[p].forEach(k => {
     const f = FORMS[k], s = state(p, k, d);
     if (s.s === 'overdue') bad.push({ i: DEPT[f.d][0], tt: h(f.n), ts: f.kind === 'hourly' ? t('missSlots', s.miss.join(', ')) : t('lateBy', dur(s.late)), a: 'form', x: k + (s.miss ? '|' + d + '|' + s.miss[0] : ''), w: s.late, d: f.d });
@@ -194,5 +199,5 @@ function heat(p) {
 /* ---------- one listener for the whole page ---------- */
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const f = A[b.dataset.a]; if (f) { e.preventDefault(); f(b.dataset.x, b); } });
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'lform') signIn($('code').value); else if (A['sub_' + e.target.id]) A['sub_' + e.target.id](); });
-document.addEventListener('input', e => { const m = e.target.dataset.m; if (m) { const [o, ...path] = m.split('.'); let x = o === 'F' ? FM : o === 'U' ? AU.form : o === 'S' ? HV.sf : DL; path.slice(0, -1).forEach(k => { x = x[k] ??= {}; }); x[path[path.length - 1]] = e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : e.target.value; const w = e.target.closest('.wrong'); if (w) { w.classList.remove('wrong'); w.querySelector(':scope > .em')?.remove(); } if (o === 'F') formTyped(path); if (o === 'U') auTyped(path); } const lv = e.target.dataset.live; if (lv && A[lv]) A[lv](e.target.value, e.target); });
+document.addEventListener('input', e => { const m = e.target.dataset.m; if (m) { const [o, ...path] = m.split('.'); let x = o === 'F' ? FM : o === 'U' ? AU.form : o === 'S' ? (ST.tab === 'fin' ? FV : HV).sf : DL; path.slice(0, -1).forEach(k => { x = x[k] ??= {}; }); x[path[path.length - 1]] = e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : e.target.value; const w = e.target.closest('.wrong'); if (w) { w.classList.remove('wrong'); w.querySelector(':scope > .em')?.remove(); } if (o === 'F') formTyped(path); if (o === 'U') auTyped(path); } const lv = e.target.dataset.live; if (lv && A[lv]) A[lv](e.target.value, e.target); });
 document.addEventListener('change', async e => { const c = e.target.dataset.c; if (c && A[c]) A[c](e.target.value, e.target); const ph = e.target.dataset.photo; if (ph && e.target.files[0]) { try { const u = await shrink(e.target.files[0]); PHOTO[ph.split(':')[0]]?.(u, ph.split(':')[1]); } catch (x) { toast(tr('photoBad'), 'bad'); } } });

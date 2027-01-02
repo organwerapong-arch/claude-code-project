@@ -72,8 +72,10 @@ const docsOf = p => { const own = (ME.on ? HR[p] && HR[p].docs : db(p).docs) || 
 const can = lv => ST.user && RANK[ST.user.lv] >= RANK[lv];
 /** HR and the owner: the only ones who open people's records and approve schedules. */
 const isHr = () => !!ST.user && HRC.isHr(ST.user.lv);
+/** Accounting and the owner: the only ones who open the accounts. */
+const isFin = () => !!ST.user && FINC.isFin(ST.user.lv);
 /** Whether this person works with both properties. */
-const both = () => GS ? PK.every(p => Sync.seen[p]) : can('area') || isHr();
+const both = () => GS ? PK.every(p => Sync.seen[p]) : can('area') || isHr() || isFin();
 
 /* ---------- saved data ---------- */
 const DBS = {};
@@ -165,7 +167,7 @@ function seed(p) {
   const fb = (kind, tx, st, ago, re) => D.fb.push({ id: uid(), kind, tx: _(tx), st, at: addD(now, -ago) + ' 11:20', by: 'u4', re: re ? [{ by: 'u1', at: addD(now, -ago + 1) + ' 09:00', tx: _(re) }] : [] });
   fb('idea', 'อยากให้เรียงห้องตามชั้น|ຢາກໃຫ້ລຽງຫ້ອງຕາມຊັ້ນ|Please sort rooms by floor', 'done', 6, 'ปรับให้แล้ว|ປັບໃຫ້ແລ້ວ|Done');
   fb('bug', 'รูปขึ้นช้าเมื่อเน็ตอ่อน|ຮູບຂຶ້ນຊ້າເມື່ອເນັດອ່ອນ|Photos load slowly on weak internet', 'open', 1);
-  for (let i = 13; i >= 0; i--) { const d = addD(now, -i), q = rng('log' + p + d); ['u1', 'u2', 'u3', 'u4', 'u4', 'u3'].forEach(u => { if (q() < .78) D.log.push({ d, u, a: 'login' }); if (q() < .6) D.log.push({ d, u, a: 'doc', x: pick(q, DOCS.filter(z => !z.only || z.only === p)).id }); }); if (q() < .25) D.log.push({ d, u: 'u4', a: 'nohit', x: pick(q, ['ใบลา', 'ໃບລາ', 'leave form', 'ประกันสังคม']) }); }
+  for (let i = 13; i >= 0; i--) { const d = addD(now, -i), q = rng('log' + p + d); ['u1', 'u2', 'u3', 'u4', 'u4', 'u3'].forEach(u => { if (q() < .78) D.log.push({ d, u, a: 'login' }); if (q() < .6) D.log.push({ d, u, a: 'doc', x: pick(q, DOCS.filter(z => (!z.only || z.only === p) && z.acc !== 'hr' && z.acc !== 'fin')).id }); }); if (q() < .25) D.log.push({ d, u: 'u4', a: 'nohit', x: pick(q, ['ใบลา', 'ໃບລາ', 'leave form', 'ประกันสังคม']) }); }
   if (!DBS[p]) DBS[p] = D; commit(p);
   return D;
 }

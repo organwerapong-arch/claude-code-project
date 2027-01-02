@@ -10,11 +10,11 @@ const APP_NAME = 'Davoni & Namkhan Workspace';
 const ICON = 'https://raw.githubusercontent.com/organwerapong-arch/claude-code-project/main/img/icon-192.png';
 const SIGN_IN_HOURS = 16;
 const PLACES = ['davoni', 'namkhan'];
-const RANKS = { sup: 1, hr: 1, mgr: 2, area: 3, owner: 4 };   /* HR stands beside the ladder: what it may do is asked with HRC.isHr() */
+const RANKS = { sup: 1, hr: 1, acc: 1, mgr: 2, area: 3, owner: 4 };   /* HR and accounting stand beside the ladder: what they may do is asked with HRC.isHr() and FINC.isFin() */
 
 /* Choices shown in the Sheet, and what the app calls them. */
 const PICK = {
-  lv: [['owner', 'เจ้าของ'], ['hr', 'ฝ่ายบุคคล (HR)'], ['area', 'ผู้จัดการพื้นที่'], ['mgr', 'ผู้จัดการ'], ['sup', 'หัวหน้าแผนก']],
+  lv: [['owner', 'เจ้าของ'], ['hr', 'ฝ่ายบุคคล (HR)'], ['acc', 'ฝ่ายบัญชีการเงิน'], ['area', 'ผู้จัดการพื้นที่'], ['mgr', 'ผู้จัดการ'], ['sup', 'หัวหน้าแผนก']],
   place: [['all', 'ทั้งสองแห่ง'], ['davoni', 'Davoni Hotel'], ['namkhan', 'Namkhan Rivora']],
   dept: START_DATA.dept,
   on: [['1', 'ใช้'], ['0', 'ไม่ใช้']],
@@ -28,16 +28,17 @@ const TABS = {
 };
 const DATA_HEAD = ['key', 'rev', 'ข้อมูล (ห้ามแก้)', 'วันที่', 'ประเภท', 'ผู้บันทึก', 'สถานะ', 'แก้ไขล่าสุด', 'แก้ไขโดย', 'ลบแล้ว'];
 const KIND_TH = { subs: 'แบบตรวจ', alerts: 'ค่าผิดปกติ', repairs: 'แจ้งซ่อม', hand: 'ส่งต่อกะ', notices: 'ประกาศ', audits: 'ประเมิน SOP', reqs: 'เบิกของ', fb: 'แจ้งปัญหาแอป', log: 'การใช้งาน', stock: 'ยอดสต๊อก', ordered: 'สั่งซื้อแล้ว', sched: 'ตารางกะ', pub: 'อนุมัติตารางกะ', appr: 'ขออนุมัติตารางกะ', docs: 'ตั้งค่าเอกสาร', rev: 'ตรวจห้องน้ำแล้ว',
-  set: 'ตั้งค่าบุคคล', emp: 'แฟ้มพนักงาน', att: 'เวลาเข้าออก', leave: 'การลา', ot: 'โอที', slip: 'เงินเดือน', pay: 'ปิดยอดเดือน' };
+  set: 'ตั้งค่าบุคคล', emp: 'แฟ้มพนักงาน', att: 'เวลาเข้าออก', leave: 'การลา', ot: 'โอที', slip: 'เงินเดือน', pay: 'ปิดยอดเดือน',
+  fin_set: 'ตั้งค่าบัญชี', day: 'รายรับ', exp: 'รายจ่าย', mv: 'เงินเข้าออก', bill: 'บิล', ask: 'ขออนุมัติ', chk: 'Checklist บัญชี', bud: 'งบประมาณ', close: 'ล็อกเดือน' };
 /* How many days of each kind the page loads (45 when not listed). Older rows stay in the Sheet. */
 const LOAD_DAYS = { audits: 200, fb: 200, repairs: 200, alerts: 60, sched: 200, pub: 200, appr: 200 };
 const KEY_OK = /^(?:(?:subs|alerts|repairs|hand|notices|audits|reqs|fb|log)\/[a-z0-9]{6,24}|(?:stock|ordered|docs)\/[a-z0-9_]{1,30}|(?:sched|pub|rev|appr)\/\d{4}-\d\d-\d\d)$/;
-const LEVEL_TO_WRITE = { notices: 2, sched: 2, pub: 2, appr: 2, rev: 2, docs: 4 }, HR_WRITES = ['sched', 'pub', 'appr', 'fb', 'log'];
+const LEVEL_TO_WRITE = { notices: 2, sched: 2, pub: 2, appr: 2, rev: 2, docs: 4 }, HR_WRITES = ['sched', 'pub', 'appr', 'fb', 'log'], FIN_WRITES = ['docs', 'fb', 'log'];
 const STAFF_DAYS = 60, KIOSK_DAYS = 365;   /* how long a person's own phone, and the house clock device, stay signed in */
 
 /* ================= the page ================= */
 function doGet() {
-  if (!props_().getProperty('SHEET_ID')) setup(); else if (conf_('ROLES') !== '2') { try { addHr_(); } catch (e) { console.error(e); } }
+  if (!props_().getProperty('SHEET_ID')) setup(); else if (conf_('ROLES') !== '3') { try { addRoles_(); } catch (e) { console.error(e); } }
   const out = HtmlService.createHtmlOutput(page_()).setTitle(APP_NAME).addMetaTag('viewport', 'width=device-width, initial-scale=1');
   /* Our install page (app/) shows this page full screen, so other sites may frame it; js/phone.js turns strangers away.
      The rest is our icon, and no address bar. If Google refuses one of these, the app still opens. */
@@ -55,7 +56,7 @@ function setup() {
       const had = P.getProperty('APP_DIR'), dir = had ? DriveApp.getFolderById(had) : DriveApp.createFolder(APP_NAME), pics = dir.createFolder('รูปถ่าย'), ss = SpreadsheetApp.create(APP_NAME + ' (ข้อมูล)');
       id = ss.getId(); DriveApp.getFileById(id).moveTo(dir); ss.setSpreadsheetTimeZone(TZ);
       const ids = build_(ss);
-      P.setProperties({ TABS: JSON.stringify(ids), PHOTO_DIR: pics.getId(), SECRET: Utilities.getUuid() + Utilities.getUuid(), ROLES: '2', START: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') });
+      P.setProperties({ TABS: JSON.stringify(ids), PHOTO_DIR: pics.getId(), SECRET: Utilities.getUuid() + Utilities.getUuid(), ROLES: '3', START: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') });
       SpreadsheetApp.flush(); P.setProperty('SHEET_ID', id);
     }
     console.log('เสร็จแล้ว รหัสเข้าใช้อยู่ในแท็บ "' + TABS.users.name + '" ของชีตนี้: https://docs.google.com/spreadsheets/d/' + id + '/edit');
@@ -70,15 +71,15 @@ function ownerCode() {
   if (!own.length) console.log('ไม่มีแถวระดับ "เจ้าของ" ที่สถานะเป็น "ใช้"');
   own.forEach(u => { const r = JSON.parse(apiLogin(JSON.stringify({ code: u.code, p: places_(u)[0], dev: 'owner' }))); console.log(u.n[0] + ' | รหัส ' + u.code + ' | ' + (r.t ? 'ทดสอบแล้ว เข้าได้' : 'เข้าไม่ได้: ' + r.err + (r.err === 'LOCKED' ? ' มีการใส่รหัสผิดหลายครั้ง รอ 30 นาที' : u.code.length < 6 ? ' รหัสสั้นกว่า 6 ตัว' : U.filter(x => x.on && x.code === u.code).length > 1 ? ' รหัสซ้ำกับคนอื่น' : ''))); });
 }
-/** Gives a Sheet from before the HR level that choice, and one HR person with a new code. */
-function addHr_() {
+/** Gives a Sheet from before the HR or the accounting level that choice, and one person for it with a new code. */
+function addRoles_() {
   const lock = LockService.getScriptLock(); lock.waitLock(25000);
   try {
-    const P = props_(); if (P.getProperty('ROLES') !== '2') {
-      const T = TABS.users, sh = tab_('users'), n = T.cols.length, list = table_('users'), last = sh.getLastRow(), lv = T.cols.indexOf('lv') + 1; if (last >= sh.getMaxRows()) sh.insertRowsAfter(last, 50);
-      sh.getRange(2, lv, sh.getMaxRows() - 1, 1).setDataValidation(pickRule_('lv'));
-      if (!list.some(u => u.lv === 'hr')) { let code; do { code = String(100000 + parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 900000); } while (list.some(u => u.code === code)); const r = { code, th: 'ฝ่ายบุคคล', lo: 'ຝ່າຍບຸກຄະລາກອນ', en: 'HR', lv: label_('lv', 'hr'), place: label_('place', 'all'), on: label_('on', '1'), id: 'u' + Utilities.getUuid().replace(/-/g, '').slice(0, 9) }; sh.getRange(last + 1, 1, 1, n).setValues([T.cols.map(c => r[c])]); }
-      SpreadsheetApp.flush(); P.setProperty('ROLES', '2');
+    const P = props_(), had = P.getProperty('ROLES'); if (had !== '3') {
+      const T = TABS.users, sh = tab_('users'), n = T.cols.length, list = table_('users'), lv = T.cols.indexOf('lv') + 1, add = [['hr', 'ฝ่ายบุคคล', 'ຝ່າຍບຸກຄະລາກອນ', 'HR'], ['acc', 'ฝ่ายบัญชีการเงิน', 'ຝ່າຍບັນຊີການເງິນ', 'Accounting']].filter(x => (x[0] !== 'hr' || had !== '2') && !list.some(u => u.lv === x[0])); let last = sh.getLastRow(); if (last + 2 > sh.getMaxRows()) sh.insertRowsAfter(last, 50);
+      sh.getRange(2, lv, sh.getMaxRows() - 1, 1).setDataValidation(pickRule_('lv')); const used = list.map(u => u.code);
+      add.forEach(x => { let code; do { code = String(100000 + parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 900000); } while (used.includes(code)); used.push(code); const r = { code, th: x[1], lo: x[2], en: x[3], lv: label_('lv', x[0]), place: label_('place', 'all'), on: label_('on', '1'), id: 'u' + Utilities.getUuid().replace(/-/g, '').slice(0, 9) }; sh.getRange(++last, 1, 1, n).setValues([T.cols.map(c => r[c])]); });
+      SpreadsheetApp.flush(); P.setProperty('ROLES', '3');
     }
     const c = CacheService.getScriptCache(); c.remove('conf'); c.remove('users'); CONF_ = null;
   } finally { lock.releaseLock(); }
@@ -220,7 +221,7 @@ function load_(u) {
 /** The hotel's own note on a document goes only to those who may open that document. The levels are the ones in lvSee(), js/docs-view.js. */
 const seen_ = (u, k, v) => {
   if (k.slice(0, 5) !== 'docs/') return v; const d = parse_(v) || {}, a = d.acc || 'sup', hr = HRC.isHr(u.lv);
-  return (a === 'hr' ? hr : RANKS[u.lv] >= (RANKS[a] || 4) || hr && a === 'mgr') && (!d.arch || u.lv === 'owner') || !d.note ? v : JSON.stringify(Object.assign({}, d, { note: '' }));
+  return (a === 'hr' ? hr : a === 'fin' ? FINC.isFin(u.lv) : RANKS[u.lv] >= (RANKS[a] || 4) || hr && a === 'mgr') && (!d.arch || u.lv === 'owner') || !d.note ? v : JSON.stringify(Object.assign({}, d, { note: '' }));
 };
 /** Rows changed after `since`, plus the current state of the ones just sent, refused or not. */
 function changed_(u, p, since, also) {
@@ -235,11 +236,13 @@ function changed_(u, p, since, also) {
 
 /** Whether this person may make this change. `next` is the record after it. */
 function allowed_(u, kind, cur, op, next, key, look) {
-  const lv = RANKS[u.lv], hr = HRC.isHr(u.lv); if (u.lv === 'hr' ? !HR_WRITES.includes(kind) : lv < (LEVEL_TO_WRITE[kind] || 1)) return false;
+  const lv = RANKS[u.lv], hr = HRC.isHr(u.lv); if (u.lv === 'hr' ? !HR_WRITES.includes(kind) : u.lv === 'acc' ? !FIN_WRITES.includes(kind) : lv < (LEVEL_TO_WRITE[kind] || 1)) return false;
   /* A manager plans ahead and asks; HR or the owner approves. Changing an approved day takes its approval away first. */
   if (kind === 'sched' && !hr) return !!next && key.slice(6) >= day_(0) && !look('pub/' + key.slice(6));
   if (kind === 'pub' && !hr) return !next && key.slice(4) > day_(0);
   if (kind === 'appr') { if (!next || !hr && next.st !== 'sent' && next.st !== 'open') return false; if (next.st === 'ok') next.ok = u.id; return true; }
+  /* Accounting writes the notes of its own documents. Who may open them stays with the owner. */
+  if (kind === 'docs' && u.lv === 'acc') return /^docs\/fin\d\d$/.test(key) && !!next && ((cur || {}).acc || 'fin') === 'fin' && next.acc === 'fin' && !next.arch === !(cur || {}).arch;
   if (kind === 'log') return !cur && !!next;
   if (kind === 'subs' && lv < 2) return String((next || cur).d) >= day_(3);
   if (kind === 'fb') return !!next && (!cur || cur.st === next.st || lv >= 3);
@@ -281,7 +284,7 @@ function write_(u, p, b) {
 }
 const parse_ = s => { try { return JSON.parse(String(s)); } catch (e) { return null; } };
 const word_ = s => /^[a-z0-9_]{1,30}$/.test(s) ? s : '';
-const dateOf_ = (key, v) => { const m = /\/(\d{4}-\d\d-\d\d)$/.exec(key), h = /^(?:att|slip|pay)\/(\d{4}-\d\d)_/.exec(key); if (m) return m[1]; if (h) return h[1] + '-01'; if (key.startsWith('leave/')) return String(v.from); if (/^(emp|set)\//.test(key)) return ''; const s = isObj(v) ? String(v.d || '') : '', d = /^\d{4}-\d\d-\d\d/; return d.test(s) ? s.slice(0, 10) : isObj(v) && d.test(String(v.at || v.to || '')) ? String(v.at || v.to).slice(0, 10) : ''; };
+const dateOf_ = (key, v) => { const m = /\/(\d{4}-\d\d-\d\d)$/.exec(key), h = /^(?:att|slip|pay)\/(\d{4}-\d\d)_/.exec(key) || /^(?:bud|close)\/[a-z]+_(\d{4}-\d\d)$/.exec(key); if (m) return m[1]; if (h) return h[1] + '-01'; if (key.startsWith('leave/')) return String(v.from); if (/^(emp|set)\//.test(key)) return ''; const s = isObj(v) ? String(v.d || '') : '', d = /^\d{4}-\d\d-\d\d/; return d.test(s) ? s.slice(0, 10) : isObj(v) && d.test(String(v.at || v.to || '')) ? String(v.at || v.to).slice(0, 10) : ''; };
 /** Moves pictures out of a record into the Drive folder and leaves "drive:<id>" in their place. */
 function savePictures_(x, p, done) {
   if (typeof x === 'string') {
@@ -311,7 +314,7 @@ function archive_(p, may) {
 /* ================= people: files, clocking, leave, overtime, pay =================
    Kept in a tab of its own, which is never part of load_(). The rules are in js/hr-core.js. */
 function apiHr(text) { return answer_(text, q => {
-  hrReady_(); const w = hrWho_(q.t), read = q.a === 'load';
+  hrReady_(); const w = hrWho_(q.t), read = q.a === 'load'; if (w.type === 'user' && w.acc) return { err: 'DENIED' };
   if (read && w.type === 'user' && q.since != null && Number(q.since) === rev_('hr')) return { same: 1, rev: rev_('hr') };
   if (q.a === 'kiosk') { const p = String(q.p); if (w.type !== 'user' || !w.hr) return { err: 'DENIED' }; if (!w.places.includes(p)) return { err: 'PLACE' }; return { t: hrToken_('k-' + p, KIOSK_DAYS) }; }
   if (read) { const B = hrBox_(), out = Object.assign({ rev: rev_('hr') }, HRC.api(q, w, B)); if (B.rows > 2500) { try { archive_('hr', k => /^(att|ot)\//.test(k)); } catch (e) { console.error(e); } } return out; }
@@ -320,15 +323,17 @@ function apiHr(text) { return answer_(text, q => {
   try { const B = hrBox_(), out = HRC.api(q, w, B); B.save(w.id || 'kiosk'); if (q.a === 'staff') out.cfg = config_(); out.rev = rev_('hr'); return out; } finally { lock.releaseLock(); }
 }); }
 /** Makes the tab the first time. Works on a Sheet that was set up before this part existed. */
-function hrReady_() {
-  if (JSON.parse(conf_('TABS')).hr) return;
+const hrReady_ = () => ownTab_('hr', () => ({ from: day_(0) }));
+/** A private tab, made the first time it is needed. `first` is the first saved rule in it. */
+function ownTab_(name, first) {
+  if (JSON.parse(conf_('TABS'))[name]) return;
   const lock = LockService.getScriptLock(); lock.waitLock(25000);
   try {
     const P = props_(), ids = JSON.parse(P.getProperty('TABS'));
-    if (!ids.hr) {
-      const ss = book_(); let sh = ss.getSheetByName('hr');
-      if (!sh) { sh = dataTab_(ss, 'hr'); sh.getRange(2, 1, 1, DATA_HEAD.length).setValues([['set/main', '1', JSON.stringify({ from: day_(0) }), '', KIND_TH.set, '', '', '', '', '']]); }
-      ids.hr = sh.getSheetId(); P.setProperties({ TABS: JSON.stringify(ids), rev_hr: '1' });
+    if (!ids[name]) {
+      const ss = book_(); let sh = ss.getSheetByName(name);
+      if (!sh) { sh = dataTab_(ss, name); sh.getRange(2, 1, 1, DATA_HEAD.length).setValues([['set/main', '1', JSON.stringify(first()), '', KIND_TH[name + '_set'] || KIND_TH.set, '', '', '', '', '']]); }
+      ids[name] = sh.getSheetId(); P.setProperties({ TABS: JSON.stringify(ids), ['rev_' + name]: '1' });
     }
     CacheService.getScriptCache().remove('conf'); CONF_ = null;
   } finally { lock.releaseLock(); }
@@ -344,7 +349,7 @@ const hrSecret_ = id => { const K = hrKeys_(), x = id.slice(2); return id[0] ===
 const hrToken_ = (id, days) => { const exp = Date.now() + days * 864e5; return id + '.' + exp + '.' + sign_({ id, code: hrSecret_(id) }, exp); };
 /** Someone with an app code, a person on their own phone, or the house clock device. */
 function hrWho_(t) {
-  const [id, exp, sig] = String(t || '').split('.'); if (!/^[sk]-[a-z0-9_]{1,30}$/.test(id)) { const u = who_(t); return { type: 'user', id: u.id, hr: HRC.isHr(u.lv), lv: RANKS[u.lv], places: places_(u) }; }
+  const [id, exp, sig] = String(t || '').split('.'); if (!/^[sk]-[a-z0-9_]{1,30}$/.test(id)) { const u = who_(t); return { type: 'user', id: u.id, hr: HRC.isHr(u.lv), acc: u.lv === 'acc', lv: RANKS[u.lv], places: places_(u) }; }
   const code = hrSecret_(id), x = id.slice(2); if (!code || !(Number(exp) > Date.now()) || sig !== sign_({ id, code }, exp)) stop_('AUTH');
   if (id[0] === 'k') return { type: 'kiosk', p: x };
   const s = hrPeople_().find(y => y.id === x); return { type: 'staff', id: x, p: s.place === 'all' ? PLACES[0] : s.place };
@@ -353,9 +358,9 @@ function hrSignIn_(code) {
   if (!JSON.parse(conf_('TABS')).hr) return null; const C = hrKeys_().c, id = Object.keys(C).find(k => C[k] === code); if (!id) return null;
   return { t: hrToken_('s-' + id, STAFF_DAYS), staff: 1 };
 }
-/** What js/hr-core.js reads and writes. Changes wait in memory until save(). */
-function hrBox_() {
-  const sh = tab_('hr'), n = DATA_HEAD.length, last = sh.getLastRow(), R = last < 2 ? [] : sh.getRange(2, 1, last - 1, n).getValues(), at = {}, val = {}, put = {}, cache = CacheService.getScriptCache(); R.forEach((r, i) => { at[r[0]] = i; });
+/** What js/hr-core.js and js/fin-core.js read and write, each in its own tab. Changes wait in memory until save(). */
+function hrBox_(name) {
+  name = name || 'hr'; const sh = tab_(name), n = DATA_HEAD.length, last = sh.getLastRow(), R = last < 2 ? [] : sh.getRange(2, 1, last - 1, n).getValues(), at = {}, val = {}, put = {}, cache = CacheService.getScriptCache(); R.forEach((r, i) => { at[r[0]] = i; });
   const B = {
     rows: R.length,
     get: k => { if (!(k in val)) { const r = R[at[k]]; val[k] = r && !r[9] && r[2] !== '' ? parse_(r[2]) : null; } return val[k]; },
@@ -377,12 +382,22 @@ function hrBox_() {
       s.getRange(row, 1, 1, T.cols.length).setValues([T.cols.map(c => PICK[c] ? label_(c, r[c]) : r[c])]); cache.remove('hrk'); return id;
     },
     save: by => {
-      const keys = Object.keys(put); if (!keys.length) return; const P = props_(), rev = (Number(P.getProperty('rev_hr')) || 0) + 1, stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'), fresh = [];
-      const lines = keys.map(k => { const v = val[k], old = R[at[k]], text = v == null ? '' : JSON.stringify(v); if (text.length > 45000) stop_('LONG'); return [k, String(rev), v == null ? String(old ? old[2] : '') : text, v == null ? '' : dateOf_(k, v), KIND_TH[kindOf_(k)], word_(v && v.by), word_(v && v.st), stamp, word_(by), v == null ? '1' : '']; });
+      const keys = Object.keys(put); if (!keys.length) return; const P = props_(), rev = (Number(P.getProperty('rev_' + name)) || 0) + 1, stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'), fresh = [];
+      const lines = keys.map(k => { const v = val[k], old = R[at[k]], text = v == null ? '' : JSON.stringify(v); if (text.length > 45000) stop_('LONG'); return [k, String(rev), v == null ? String(old ? old[2] : '') : text, v == null ? '' : dateOf_(k, v), KIND_TH[name + '_' + kindOf_(k)] || KIND_TH[kindOf_(k)], word_(v && v.by), word_(v && v.st), stamp, word_(by), v == null ? '1' : '']; });
       lines.forEach(l => { if (l[0] in at) sh.getRange(at[l[0]] + 2, 1, 1, n).setValues([l]); else fresh.push(l); });
       if (fresh.length) { const max = sh.getMaxRows(); if (last + fresh.length > max) sh.insertRowsAfter(max, Math.max(500, fresh.length)); sh.getRange(last + 1, 1, fresh.length, n).setValues(fresh); }
-      SpreadsheetApp.flush(); P.setProperty('rev_hr', String(rev)); cache.put('rev_hr', String(rev), 21600); if (keys.some(k => /^(emp|set)\//.test(k))) cache.remove('hrk');
+      SpreadsheetApp.flush(); P.setProperty('rev_' + name, String(rev)); cache.put('rev_' + name, String(rev), 21600); if (name === 'hr' && keys.some(k => /^(emp|set)\//.test(k))) cache.remove('hrk');
     },
   };
   return B;
 }
+
+/* ================= accounting: income, expenses, cash, bills, approvals, checklists =================
+   Kept in a tab of its own, which is never part of load_(). The rules are in js/fin-core.js. */
+function apiFin(text) { return answer_(text, q => {
+  const u = who_(q.t), w = { id: u.id, fin: FINC.isFin(u.lv), lv: RANKS[u.lv], places: places_(u) }; if (!FINC.rights(w).see) return { err: 'DENIED' };
+  ownTab_('fin', () => ({})); if (q.a !== 'save') { if (q.a === 'load' && q.since != null && Number(q.since) === rev_('fin')) return { same: 1, rev: rev_('fin') }; return Object.assign({ rev: rev_('fin') }, FINC.api(q, w, hrBox_('fin'))); }
+  if (Array.isArray(q.ops) && w.fin) q.ops = savePictures_(q.ops.slice(0, 200), 'fin', {});
+  const lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try { const B = hrBox_('fin'), out = FINC.api(q, w, B); B.save(w.id); out.rev = rev_('fin'); return out; } finally { lock.releaseLock(); }
+}); }
