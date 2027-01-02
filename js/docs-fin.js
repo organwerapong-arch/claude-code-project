@@ -158,19 +158,19 @@ docs(`
 +ของใช้ประจำ ไม่เกินวงเงิน|ຂອງໃຊ້ປະຈຳ ບໍ່ເກີນວົງເງິນ|Regular supplies within the limit;หัวหน้าแผนก|ຫົວໜ້າພະແນກ|Department head;ฝ่ายบัญชี|ຝ່າຍບັນຊີ|Accounting;ผู้จัดการ|ຜູ້ຈັດການ|Manager
 +จ่ายเงินหรือซื้อของ เกินวงเงิน|ຈ່າຍເງິນ ຫຼື ຊື້ຂອງ ເກີນວົງເງິນ|Any payment or purchase above the limit;ผู้จัดการ|ຜູ້ຈັດການ|Manager;ฝ่ายบัญชี|ຝ່າຍບັນຊີ|Accounting;เจ้าของ|ເຈົ້າຂອງ|Owner
 +ซื้อ ขาย หรือทิ้งทรัพย์สิน|ຊື້ ຂາຍ ຫຼື ຖິ້ມຊັບສິນ|Buying, selling or scrapping equipment;ผู้จัดการ|ຜູ້ຈັດການ|Manager;ฝ่ายบัญชี|ຝ່າຍບັນຊີ|Accounting;เจ้าของ ทุกจำนวน|ເຈົ້າຂອງ ທຸກຈຳນວນ|Owner, any amount
-+เงินทดรองและค่าเดินทาง|ເງິນທົດລອງ ແລະ ຄ່າເດີນທາງ|Advances and travel;ผู้ใช้เงิน|ຜູ້ໃຊ້ເງິນ|The person using it;ผู้จัดการ|ຜູ້ຈັດການ|Manager;เกินวงเงิน เจ้าของ|ເກີນວົງເງິນ ເຈົ້າຂອງ|Above the limit, the owner
-+ส่วนลดและบิลยกเลิก|ສ່ວນຫຼຸດ ແລະ ບິນຍົກເລີກ|Discounts and voids;หัวหน้ากะ|ຫົວໜ້າກະ|Shift leader;ฝ่ายบัญชี|ຝ່າຍບັນຊີ|Accounting;ผู้จัดการ เกินวงเงิน เจ้าของ|ຜູ້ຈັດການ ເກີນວົງເງິນ ເຈົ້າຂອງ|Manager. Above the limit, the owner
-+คืนเงินแขก|ຄືນເງິນແຂກ|Guest refunds;ฟรอนต์|ພະແນກຕ້ອນຮັບ|Front desk;ผู้จัดการ|ຜູ້ຈັດການ|Manager;เกินวงเงิน เจ้าของ|ເກີນວົງເງິນ ເຈົ້າຂອງ|Above the limit, the owner
++เงินทดรองและค่าเดินทาง|ເງິນທົດລອງ ແລະ ຄ່າເດີນທາງ|Advances and travel;ผู้ใช้เงิน|ຜູ້ໃຊ້ເງິນ|The user;ผู้จัดการ|ຜູ້ຈັດການ|Manager;เกินวงเงิน เจ้าของ|ເກີນວົງເງິນ ເຈົ້າຂອງ|Owner if over limit
++ส่วนลดและบิลยกเลิก|ສ່ວນຫຼຸດ ແລະ ບິນຍົກເລີກ|Discounts and voids;หัวหน้ากะ|ຫົວໜ້າກະ|Shift leader;ฝ่ายบัญชี|ຝ່າຍບັນຊີ|Accounting;ผู้จัดการ เกินวงเงิน เจ้าของ|ຜູ້ຈັດການ ເກີນວົງເງິນ ເຈົ້າຂອງ|Manager, owner if over limit
++คืนเงินแขก|ຄືນເງິນແຂກ|Guest refunds;ฟรอนต์|ພະແນກຕ້ອນຮັບ|Front desk;ผู้จัดการ|ຜູ້ຈັດການ|Manager;เกินวงเงิน เจ้าของ|ເກີນວົງເງິນ ເຈົ້າຂອງ|Owner if over limit
 +เงินเดือน โอที และค่าบริการ|ເງິນເດືອນ ໂອທີ ແລະ ຄ່າບໍລິການ|Salaries, overtime and service charge;HR;ฝ่ายบัญชี|ຝ່າຍບັນຊີ|Accounting;เจ้าของ|ເຈົ້າຂອງ|Owner
 +งบประมาณและรายการนอกงบ|ງົບປະມານ ແລະ ລາຍການນອກງົບ|Budget and items outside it;ผู้จัดการ|ຜູ້ຈັດການ|Manager;ฝ่ายบัญชี|ຝ່າຍບັນຊີ|Accounting;เจ้าของ|ເຈົ້າຂອງ|Owner
-+ผู้ขายใหม่ หรือเปลี่ยนบัญชีรับเงินของผู้ขาย|ຜູ້ຂາຍໃໝ່ ຫຼື ປ່ຽນບັນຊີຮັບເງິນຂອງຜູ້ຂາຍ|New suppliers, or a change of their bank account;ฝ่ายบัญชี|ຝ່າຍບັນຊີ|Accounting;ผู้จัดการ|ຜູ້ຈັດການ|Manager;เจ้าของ|ເຈົ້າຂອງ|Owner
++ผู้ขายใหม่ หรือเปลี่ยนบัญชีรับเงินของผู้ขาย|ຜູ້ຂາຍໃໝ່ ຫຼື ປ່ຽນບັນຊີຮັບເງິນຂອງຜູ້ຂາຍ|New supplier or bank details;ฝ่ายบัญชี|ຝ່າຍບັນຊີ|Accounting;ผู้จัดการ|ຜູ້ຈັດການ|Manager;เจ้าของ|ເຈົ້າຂອງ|Owner
 +กู้เงิน เปิดหรือปิดบัญชีธนาคาร|ກູ້ເງິນ ເປີດ ຫຼື ປິດບັນຊີທະນາຄານ|Loans, opening or closing a bank account;–;–;เจ้าของเท่านั้น|ເຈົ້າຂອງເທົ່ານັ້ນ|Owner only
 #ส่งคำขอในแอป|ສົ່ງຄຳຂໍໃນແອັບ|Sending a request in the app
--ฝ่ายบัญชีกรอกคำขอในหน้า "ขออนุมัติ" พร้อมเหตุผล ราคาเปรียบเทียบ และรูปเอกสาร|ຝ່າຍບັນຊີຕື່ມຄຳຂໍໃນໜ້າ "ຂໍອະນຸມັດ" ພ້ອມເຫດຜົນ ລາຄາປຽບທຽບ ແລະ ຮູບເອກະສານ|Accounting enters the request under "Approvals" with the reason, prices compared and a photo of the papers
+-ฝ่ายบัญชีกรอกคำขอในหน้า "ขออนุมัติ" พร้อมเหตุผล ราคาเปรียบเทียบ และรูปเอกสาร|ຝ່າຍບັນຊີຕື່ມຄຳຂໍໃນໜ້າ "ຂໍອະນຸມັດ" ພ້ອມເຫດຜົນ ລາຄາປຽບທຽບ ແລະ ຮູບເອກະສານ|Accounting sends it under "Approvals" with the reason, prices and a photo
 -เจ้าของกดอนุมัติ ส่งกลับให้แก้ หรือไม่อนุมัติ ชื่อและเวลาถูกเก็บไว้ทุกครั้ง|ເຈົ້າຂອງກົດອະນຸມັດ ສົ່ງກັບໃຫ້ແກ້ ຫຼື ບໍ່ອະນຸມັດ ຊື່ ແລະ ເວລາຖືກເກັບໄວ້ທຸກຄັ້ງ|The owner approves, sends it back or refuses. The name and time are kept each time
 -จ่ายได้ไม่เกินยอดที่อนุมัติ ยอดเพิ่มต้องขอใหม่|ຈ່າຍໄດ້ບໍ່ເກີນຍອດທີ່ອະນຸມັດ ຍອດເພີ່ມຕ້ອງຂໍໃໝ່|Pay no more than the approved amount. Ask again for anything extra
 #เหตุฉุกเฉิน|ເຫດສຸກເສີນ|Emergencies
--เรื่องความปลอดภัยของคน ไฟ น้ำ หรือรักษาพยาบาล ผู้จัดการสั่งจ่ายได้ก่อน โทรบอกเจ้าของทันที และส่งเอกสารภายใน 24 ชั่วโมง|ເລື່ອງຄວາມປອດໄພຂອງຄົນ ໄຟ ນ້ຳ ຫຼື ການປິ່ນປົວ ຜູ້ຈັດການສັ່ງຈ່າຍໄດ້ກ່ອນ ໂທບອກເຈົ້າຂອງທັນທີ ແລະ ສົ່ງເອກະສານພາຍໃນ 24 ຊົ່ວໂມງ|For safety, fire, water or medical care the manager may order payment first, phones the owner at once and sends the papers within 24 hours
+-เรื่องความปลอดภัยของคน ไฟ น้ำ หรือรักษาพยาบาล ผู้จัดการสั่งจ่ายได้ก่อน โทรบอกเจ้าของทันที และส่งเอกสารภายใน 24 ชั่วโมง|ເລື່ອງຄວາມປອດໄພຂອງຄົນ ໄຟ ນ້ຳ ຫຼື ການປິ່ນປົວ ຜູ້ຈັດການສັ່ງຈ່າຍໄດ້ກ່ອນ ໂທບອກເຈົ້າຂອງທັນທີ ແລະ ສົ່ງເອກະສານພາຍໃນ 24 ຊົ່ວໂມງ|For safety or medical care the manager may pay first, phone the owner at once, papers in 24 hours
 
 @fin11;SOP-FIN-06;fin;all;fin;2;;;spend
 การจ่ายเงินทุกประเภท|ການຈ່າຍເງິນທຸກປະເພດ|Making a payment

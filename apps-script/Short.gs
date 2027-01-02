@@ -10,7 +10,7 @@ function apiHr(x) { return app_().apiHr(x); }
 function apiFin(x) { return app_().apiFin(x); }
 
 const FROM = 'https://raw.githubusercontent.com/organwerapong-arch/claude-code-project/main/apps-script/parts/';
-const PARTS = { server: '_LqnImSuoPyQSJgE_0ZXUrsKpEHOys4tjzRqyYn-k-A=', page: 'xq3NGLw01ULDCzGk3vhQaRSOS1_6M2uzGQwP0s75llQ=' };
+const PARTS = { server: '_LqnImSuoPyQSJgE_0ZXUrsKpEHOys4tjzRqyYn-k-A=', page: 'LjxLEf2pr6v-kYg0b0aCJmWX4f-rhEo6Hwnk0If0KFA=' };
 const sheets_ = () => SpreadsheetApp.create('');  /* never run: makes Google ask for Sheets too */
 const good_ = (k, s) => Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)) === PARTS[k];
 
