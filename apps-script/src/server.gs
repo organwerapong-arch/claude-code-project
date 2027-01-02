@@ -39,8 +39,9 @@ const STAFF_DAYS = 60, KIOSK_DAYS = 365;   /* how long a person's own phone, and
 function doGet() {
   if (!props_().getProperty('SHEET_ID')) setup(); else if (conf_('ROLES') !== '2') { try { addHr_(); } catch (e) { console.error(e); } }
   const out = HtmlService.createHtmlOutput(page_()).setTitle(APP_NAME).addMetaTag('viewport', 'width=device-width, initial-scale=1');
-  /* For the home screen of a phone: our icon, and no address bar. If Google refuses one of these, the app still opens. */
-  [() => out.setFaviconUrl(ICON), () => out.addMetaTag('mobile-web-app-capable', 'yes'), () => out.addMetaTag('apple-mobile-web-app-capable', 'yes')].forEach(f => { try { f(); } catch (e) { console.error(e); } });
+  /* Our install page (app/) shows this page full screen, so other sites may frame it; js/phone.js turns strangers away.
+     The rest is our icon, and no address bar. If Google refuses one of these, the app still opens. */
+  [() => out.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL), () => out.setFaviconUrl(ICON), () => out.addMetaTag('mobile-web-app-capable', 'yes'), () => out.addMetaTag('apple-mobile-web-app-capable', 'yes')].forEach(f => { try { f(); } catch (e) { console.error(e); } });
   return out;
 }
 

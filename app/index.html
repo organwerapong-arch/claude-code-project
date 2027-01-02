@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Davoni &amp; Namkhan Workspace</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0F1E38">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Davoni Namkhan">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="../img/icon-192.png">
+<link rel="apple-touch-icon" href="../img/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=Noto+Sans+Thai:wght@400;600;700&family=Noto+Sans+Lao:wght@400;600;700&display=swap">
+<style>
+*{box-sizing:border-box;margin:0}html,body{height:100%}[hidden]{display:none!important}
+body{font:500 16.5px/1.6 Montserrat,'Noto Sans Thai','Noto Sans Lao',system-ui,sans-serif;color:#14223B;background:linear-gradient(#0F1E38 0 50%,#1F3B2C 50%) fixed}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#F3EEE3}
+main{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:24px 16px}
+.card{width:min(440px,100%);background:#FFFDF9;border-radius:14px;padding:26px 22px;display:grid;gap:14px;box-shadow:0 24px 60px #0008}
+.top{display:flex;align-items:center;gap:16px}.top img{width:84px;height:84px;border-radius:20px;box-shadow:0 4px 14px #0003}h1{font-size:21px;line-height:1.3}.top p{color:#5A6273;font-size:14.5px}
+.seg{display:flex;border:1px solid #DDD2BD;border-radius:8px;padding:3px;gap:2px}.seg button{flex:1;min-height:40px;border:0;border-radius:6px;background:none;font:inherit;font-size:15px;font-weight:600;color:inherit}.seg [aria-pressed=true]{background:#0F1E38;color:#F6EFDF}
+.btn{display:flex;align-items:center;justify-content:center;min-height:52px;width:100%;border-radius:8px;border:1px solid #0F1E38;background:#0F1E38;color:#F6EFDF;font:inherit;font-weight:700;text-decoration:none;text-align:center;padding:8px 16px;cursor:pointer}.btn.out{background:none;color:#14223B;border-color:#DDD2BD;font-weight:600}
+:focus-visible{outline:3px solid #D9B77A;outline-offset:2px}
+ol{list-style:none;counter-reset:s;padding:0;display:grid;gap:10px}li{counter-increment:s;display:flex;align-items:center;gap:14px;background:#EAE1CF;border-radius:8px;padding:11px 13px}li::before{content:counter(s);flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#0F1E38;color:#F6EFDF;font-weight:700}li span{flex:1}
+li i{flex:none;width:46px;height:46px;border-radius:10px;border:1px solid #DDD2BD;background:#FFFDF9;display:grid;place-items:center}svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.note{border-radius:8px;padding:11px 14px;background:#EAE1CF}.bad{background:#F8DCD5}.ok{background:#DCEBDD}.mut{color:#5A6273;font-size:14.5px}
+#wait{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;text-align:center;color:#F6EFDF;background:linear-gradient(#0F1E38 0 50%,#1F3B2C 50%)}#wait img{width:112px;height:112px;border-radius:26px;box-shadow:0 8px 30px #0006}#wait div{display:grid;gap:10px;width:min(320px,100%)}#wait .out{color:#F6EFDF;border-color:#ffffff66}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="link.js"></script>
+<script>
+/* The hotel's own install page. In a browser it offers to install; opened from its icon it shows the app full screen.
+   The app itself stays on Google Apps Script, which cannot carry the file (manifest) that phones need for installing. */
+const T = {
+  name: ['ระบบงานโรงแรมและรีสอร์ท', 'ລະບົບວຽກໂຮງແຮມ ແລະ ຣີສອດ', 'Hotel and resort workspace'],
+  go: ['ติดตั้งแอป', 'ຕິດຕັ້ງແອັບ', 'Install the app'],
+  web: ['ใช้ในเบราว์เซอร์โดยไม่ติดตั้ง', 'ໃຊ້ໃນບຣາວເຊີໂດຍບໍ່ຕິດຕັ້ງ', 'Use it in the browser instead'],
+  once: ['ทำครั้งเดียว ครั้งต่อไปเปิดจากไอคอนบนหน้าจอได้เลย', 'ເຮັດຄັ້ງດຽວ ຄັ້ງຕໍ່ໄປເປີດຈາກໄອຄອນໃນໜ້າຈໍໄດ້ເລີຍ', 'Do this once. After that, open it from the icon on your home screen.'],
+  done: ['ติดตั้งแล้ว ปิดหน้านี้แล้วเปิดแอปจากไอคอนบนหน้าจอได้เลย', 'ຕິດຕັ້ງແລ້ວ ປິດໜ້ານີ້ແລ້ວເປີດແອັບຈາກໄອຄອນໃນໜ້າຈໍໄດ້ເລີຍ', 'Installed. Close this page and open the app from its icon.'],
+  hand: ['ถ้าปุ่มติดตั้งไม่ขึ้น ให้ทำตามนี้ หรือดูว่ามีไอคอนแอปอยู่ในเครื่องแล้วหรือยัง', 'ຖ້າປຸ່ມຕິດຕັ້ງບໍ່ຂຶ້ນ ໃຫ້ເຮັດຕາມນີ້ ຫຼື ເບິ່ງວ່າມີໄອຄອນແອັບຢູ່ໃນເຄື່ອງແລ້ວຫຼືຍັງ', 'If there is no install button, do this, or check whether the app is already on your phone.'],
+  chat: ['หน้านี้เปิดอยู่ในแอปแชต จึงติดตั้งไม่ได้ ต้องเปิดในเบราว์เซอร์ก่อน', 'ໜ້ານີ້ເປີດຢູ່ໃນແອັບແຊັດ ຈຶ່ງຕິດຕັ້ງບໍ່ໄດ້ ຕ້ອງເປີດໃນບຣາວເຊີກ່ອນ', 'This page is open inside a chat app, which cannot install it. Open it in your browser first.'],
+  chatA: ['เปิดใน Chrome', 'ເປີດໃນ Chrome', 'Open in Chrome'],
+  chatI: ['กดปุ่มเมนูที่มุมจอ แล้วเลือกเปิดใน Safari', 'ກົດປຸ່ມເມນູທີ່ມຸມຈໍ ແລ້ວເລືອກເປີດໃນ Safari', 'Press the menu button in the corner and choose to open it in Safari.'],
+  pc: ['ตอนนี้เปิดอยู่บนคอมพิวเตอร์ ให้เปิดลิงก์เดียวกันนี้บนโทรศัพท์', 'ຕອນນີ້ເປີດຢູ່ໃນຄອມພິວເຕີ ໃຫ້ເປີດລິ້ງດຽວກັນນີ້ໃນໂທລະສັບ', 'You are on a computer. Open this same link on the phone.'],
+  a1: ['กดปุ่มจุดสามจุด ที่มุมขวาบนของ Chrome', 'ກົດປຸ່ມສາມຈຸດ ທີ່ມຸມຂວາເທິງຂອງ Chrome', 'Press the three dots at the top right of Chrome'],
+  a2: ['เลือก "ติดตั้งแอป" (Install app) หรือ "เพิ่มลงในหน้าจอหลัก" (Add to Home screen)', 'ເລືອກ "ຕິດຕັ້ງແອັບ" (Install app) ຫຼື "ເພີ່ມໃສ່ໜ້າຈໍຫຼັກ" (Add to Home screen)', 'Choose "Install app" or "Add to Home screen"'],
+  a3: ['กด "ติดตั้ง" (Install)', 'ກົດ "ຕິດຕັ້ງ" (Install)', 'Press "Install"'],
+  i1: ['กดปุ่มแชร์ใน Safari ถ้าไม่เห็นปุ่มนี้ ให้กดปุ่มจุดสามจุดก่อน', 'ກົດປຸ່ມແຊຣ໌ໃນ Safari ຖ້າບໍ່ເຫັນປຸ່ມນີ້ ໃຫ້ກົດປຸ່ມສາມຈຸດກ່ອນ', 'Press the share button in Safari. If you do not see it, press the three dots first'],
+  i2: ['เลื่อนลงแล้วเลือก "เพิ่มไปยังหน้าจอโฮม" (Add to Home Screen)', 'ເລື່ອນລົງແລ້ວເລືອກ "Add to Home Screen"', 'Scroll down and choose "Add to Home Screen"'],
+  i3: ['ถ้ามีสวิตช์ Open as Web App ให้เปิดไว้ แล้วกด "เพิ่ม" (Add)', 'ຖ້າມີປຸ່ມ Open as Web App ໃຫ້ເປີດໄວ້ ແລ້ວກົດ "Add"', 'If there is an "Open as Web App" switch, leave it on, then press "Add"'],
+  wait: ['กำลังเปิดแอป', 'ກຳລັງເປີດແອັບ', 'Opening the app'],
+  slow: ['เปิดช้ากว่าปกติ ดูว่าอินเทอร์เน็ตใช้ได้ แล้วลองอีกครั้ง', 'ເປີດຊ້າກວ່າປົກກະຕິ ເບິ່ງວ່າອິນເຕີເນັດໃຊ້ໄດ້ ແລ້ວລອງອີກຄັ້ງ', 'This is taking longer than usual. Check the internet and try again.'],
+  off: ['ไม่มีอินเทอร์เน็ต ต่ออินเทอร์เน็ตแล้วลองอีกครั้ง', 'ບໍ່ມີອິນເຕີເນັດ ຕໍ່ອິນເຕີເນັດແລ້ວລອງອີກຄັ້ງ', 'No internet. Connect and try again.'],
+  again: ['ลองอีกครั้ง', 'ລອງອີກຄັ້ງ', 'Try again'], direct: ['เปิดหน้าของ Google โดยตรง', 'ເປີດໜ້າຂອງ Google ໂດຍກົງ', 'Open the Google page directly'],
+  none: ['หน้านี้ยังไม่ได้เชื่อมกับแอปของโรงแรม', 'ໜ້ານີ້ຍັງບໍ່ໄດ້ເຊື່ອມກັບແອັບຂອງໂຮງແຮມ', "This page is not connected to the hotel's app yet."],
+};
+const I = { dots: '<path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3.4"/>', phone: '<path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M11 4h2M12 17v.01"/>', check: '<path d="M5 12l5 5L20 7"/>', share: '<path d="M8 9H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1M12 14V3M9 6l3-3 3 3"/>', plus: '<path d="M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M9 12h6M12 9v6"/>' };
+const UA = navigator.userAgent, OS = /iPhone|iPad|iPod/.test(UA) || /Macintosh/.test(UA) && navigator.maxTouchPoints > 1 ? 'i' : /Android/.test(UA) ? 'a' : '', CHAT = !!OS && /\bLine\/|FBAN|FBAV|FB_IAB|Instagram|WhatsApp|MicroMessenger|Zalo|TikTok|BytedanceWebview|; wv\)/i.test(UA);
+const LN = ['th', 'lo', 'en'], root = document.getElementById('root'), URL0 = LINK && 'https://script.google.com/macros/s/' + LINK + '/exec', alone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let lang = 'th', ask = null, done = false, late = false, timer = 0; try { lang = localStorage.getItem('lang') || lang; } catch (e) {}
+const t = k => T[k][LN.indexOf(lang)], steps = o => `<ol>${[[o === 'i' ? 'share' : 'dots', 1], [o === 'i' ? 'plus' : 'phone', 2], ['check', 3]].map(([i, n]) => `<li><span>${t(o + n)}</span><i><svg viewBox="0 0 24 24" aria-hidden="true">${I[i]}</svg></i></li>`).join('')}</ol>`;
+
+function offer() {
+  document.documentElement.lang = lang;
+  const here = location.host + location.pathname, body = done ? `<p class="note ok" role="status">${t('done')}</p>` : !LINK ? `<p class="note bad">${t('none')}</p>`
+    : CHAT ? `<p class="note bad">${t('chat')}</p>` + (OS === 'a' ? `<a class="btn" href="intent://${here}#Intent;scheme=https;package=com.android.chrome;end">${t('chatA')}</a>` : `<p>${t('chatI')}</p>`)
+    : ask ? `<button class="btn" data-go>${t('go')}</button><p class="mut">${t('once')}</p>`
+    : OS === 'i' ? `<h2 style="font-size:17px">${t('go')}</h2>${steps('i')}<p class="mut">${t('once')}</p>`
+    : OS === 'a' ? (late ? `<p class="mut">${t('hand')}</p>${steps('a')}` : `<button class="btn" disabled style="opacity:.55">${t('go')}</button>`) : `<p class="note">${t('pc')}</p>`;
+  root.innerHTML = `<main><div class="card"><div class="top"><img src="../img/icon-192.png" alt=""><div><h1>Davoni &amp; Namkhan</h1><p>${t('name')}</p></div></div><div class="seg" role="group" aria-label="Language">${[['lo', 'ລາວ'], ['th', 'ไทย'], ['en', 'EN']].map(([k, n]) => `<button lang="${k}" data-l="${k}" aria-pressed="${k === lang}">${n}</button>`).join('')}</div>${body}${LINK && !done ? `<button class="btn out" data-web>${t('web')}</button>` : ''}</div></main>`;
+}
+/** The app, full screen. It reports "ready" once it runs; until then a cover with the icon is shown. */
+function run() {
+  document.documentElement.lang = lang; clearTimeout(timer);
+  const say = k => { const w = document.getElementById('wait'); if (w) w.innerHTML = `<img src="../img/icon-192.png" alt=""><p role="status">${t(k)}</p>${k === 'wait' ? '' : `<div><button class="btn" data-again>${t('again')}</button>${k === 'slow' ? `<a class="btn out" href="${URL0}">${t('direct')}</a>` : ''}</div>`}`; };
+  root.innerHTML = (navigator.onLine ? `<iframe src="${URL0}" title="Davoni &amp; Namkhan Workspace" allow="geolocation *; camera *; clipboard-write *; web-share *; fullscreen *; screen-wake-lock *"></iframe>` : '') + '<div id="wait"></div>'; say(navigator.onLine ? 'wait' : 'off'); if (navigator.onLine) timer = setTimeout(() => say('slow'), 25000);
+}
+addEventListener('message', e => { if (e.data === 'davoni:ready') { clearTimeout(timer); const w = document.getElementById('wait'); if (w) w.remove(); } });
+addEventListener('online', () => { if (document.getElementById('wait') && !root.querySelector('iframe')) run(); });
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; if (root.querySelector('.card')) offer(); });
+addEventListener('appinstalled', () => { ask = null; done = true; if (root.querySelector('.card')) offer(); });
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.l) { lang = b.dataset.l; try { localStorage.setItem('lang', lang); } catch (x) {} offer(); }
+  else if ('go' in b.dataset && ask) { const p = ask; ask = null; p.prompt(); const r = await p.userChoice; if (r.outcome === 'accepted') done = true; else late = true; offer(); }
+  else if ('web' in b.dataset || 'again' in b.dataset) run();
+});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (alone() && LINK) run(); else { offer(); setTimeout(() => { if (!ask && !done && !late) { late = true; if (root.querySelector('.card')) offer(); } }, 4000); }
+</script>
+</body>
+</html>

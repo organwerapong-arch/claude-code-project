@@ -22,7 +22,7 @@ services in `gas.js`, so they do not prove that the real service behaves the sam
     node tests/t_server.js          # codes, rights, merging, pictures, archive
     node tests/t_hrserver.js        # who may see and change people's records, staff codes, clock device
     node tests/t_gspeople.js        # owner, HR, manager, own phone and house clock at once
-    node tests/t_phone.js           # "install on your phone" on seven kinds of device
+    node tests/t_phone.js           # the install page (app/) on each kind of phone, and the app inside it
     node tests/t_short.js           # the short version for phones
     GS=Short.gs node tests/t_gs.js  # GS=Short.gs runs t_server or t_gs on the short version
     node tests/t_install.js         # the installer, with a stand-in for Google's clasp tool
