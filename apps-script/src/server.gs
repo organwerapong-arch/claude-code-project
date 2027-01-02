@@ -358,7 +358,7 @@ function hrBox_() {
     put: l => l.forEach(([k, v]) => { val[k] = v; put[k] = 1; }),
     staff: hrPeople_,
     sched: (p, days) => {
-      const s = tab_(p), z = s.getLastRow(), out = { sched: {}, pub: {} }; if (z < 2) return out; const take = (k, v) => { const m = /^(sched|pub)\/(.+)$/.exec(k), x = m && !v[9] && v[2] !== '' ? parse_(v[2]) : null; if (x) out[m[1]][m[2]] = x; };
+      const s = tab_(p), z = s.getLastRow(), out = { sched: {}, pub: {}, docs: {} }; if (z < 2) return out; const take = (k, v) => { const m = /^(sched|pub|docs)\/(.+)$/.exec(k), x = m && !v[9] && v[2] !== '' ? parse_(v[2]) : null; if (x) out[m[1]][m[2]] = x; };
       if (!days) { s.getRange(2, 1, z - 1, n).getValues().forEach(v => take(String(v[0]), v)); return out; }
       s.getRange(2, 1, z - 1, 1).getValues().forEach((v, i) => { if (days.some(d => v[0] === 'sched/' + d)) take(String(v[0]), s.getRange(i + 2, 1, 1, n).getValues()[0]); }); return out;
     },

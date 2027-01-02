@@ -204,6 +204,8 @@ const HRC = (() => {
   /** The rules a schedule needs. Nothing about pay, tax or codes. */
   const openSet = s => { const o = {}; ['from', 'sh', 'hol', 'week', 'lt', 'otDay', 'otMonth', 'cut'].forEach(k => { if (s[k] !== undefined) o[k] = s[k]; }); return o; };
   const inPlace = (s, p) => !!s && (s.place === p || s.place === 'all');
+  /* What the owner set for the documents, for a person's own phone: a hidden or managers' document arrives without its note. */
+  const openDocs = D => Object.fromEntries(Object.entries(D || {}).map(([id, v]) => [id, v.arch || v.acc && v.acc !== 'sup' ? { arch: 1 } : { acc: 'sup', note: v.note || '', day: v.day || '' }]));
   /** The part of a record this person may see, or null. */
   const show = (R, w, k, v) => {
     const g = kind(k);
@@ -216,7 +218,7 @@ const HRC = (() => {
   };
   /**
    * One request from the page.
-   * box = { all() → [[key, value]], get(key), put([[key, value|null]]), staff() → list, sched(p) → { sched, pub }, now: { d, m, s }, newCode(), putStaff(row) → id, miss(sid, 1 wrong | -1 right) → true when locked }
+   * box = { all() → [[key, value]], get(key), put([[key, value|null]]), staff() → list, sched(p) → { sched, pub, docs }, now: { d, m, s }, newCode(), putStaff(row) → id, miss(sid, 1 wrong | -1 right) → true when locked }
    */
   const api = (q, w, box) => {
     const C = conf(box.get('set/main')), R = rights(w), S = box.staff(), by = {}; S.forEach(s => { by[s.id] = s; });
@@ -235,7 +237,7 @@ const HRC = (() => {
         const o = show(R, w, k, v); if (o) rows.push([k, o]);
       });
       const set = box.get('set/main') || {}, out = { rows, set: R.hr || mine ? set : openSet(set), r: R, months, now };
-      if (mine) { const s = by[w.id], g = box.sched(p), ok = {}; Object.keys(g.sched).forEach(d => { if (g.pub[d] && d >= a && g.sched[d][w.id]) ok[d] = { [w.id]: g.sched[d][w.id] }; }); out.sched = ok; out.me = { id: s.id, d: s.d, n: s.n, head: s.head }; out.place = p; }
+      if (mine) { const s = by[w.id], g = box.sched(p), ok = {}; Object.keys(g.sched).forEach(d => { if (g.pub[d] && d >= a && g.sched[d][w.id]) ok[d] = { [w.id]: g.sched[d][w.id] }; }); out.sched = ok; out.docs = openDocs(g.docs); out.me = { id: s.id, d: s.d, n: s.n, head: s.head }; out.place = p; }
       return out;
     }
 

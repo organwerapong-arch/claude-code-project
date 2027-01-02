@@ -21,7 +21,7 @@ const hrCall = (a, q) => GS ? Sync.call('apiHr', { t: KIO.on ? KIO.tok : ME.on ?
 function hrTake(p, r) {
   const H = HR[p] = HR[p] || { m: new Map(), set: {}, C: HRC.conf(), r: {}, rev: 0, sched: {} };
   (r.rows || []).forEach(([k, v]) => { if (v == null) H.m.delete(k); else H.m.set(k, v); });
-  if (r.set) { H.set = r.set; H.C = HRC.conf(r.set); H.m.set('set/main', r.set); } if (r.r) H.r = r.r; if (r.sched) H.sched = r.sched; if (r.rev) H.rev = r.rev; H.err = ''; return H;
+  if (r.set) { H.set = r.set; H.C = HRC.conf(r.set); H.m.set('set/main', r.set); } if (r.r) H.r = r.r; if (r.sched) H.sched = r.sched; if (r.docs) H.docs = r.docs; if (r.rev) H.rev = r.rev; H.err = ''; return H;
 }
 const hrForget = () => { PK.forEach(p => { delete HR[p]; }); Object.assign(HV, { tab: 'now', ym: '', q: '', dep: '', lf: 'wait', sf: null, all: 0 }); };
 /** Gets this property's records ready in the background, for the counts, the schedule check and the leave list. */

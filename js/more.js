@@ -1,4 +1,4 @@
-/* Tools, documents and assistant, staff schedule, app reports, usage statistics. */
+/* Tools, staff schedule, app reports, usage statistics. */
 const TOOL = {};
 A.tool = k => { DL = {}; TOOL[k](); };
 const depOpts = cur => `<option value="">${t('allDept')}</option>` + opts(DKEYS[ST.prop].map(k => [k, dn(k)]), cur);
@@ -44,51 +44,6 @@ const tmTable = (m, cls) => { const R = tmRows(m); return `<table class="${cls}"
 TOOL.templog = () => { const cur = today().slice(0, 7), prev = addD(cur + '-01', -1).slice(0, 7); DL.m ??= cur; dlg(t('tool_templog'), `<div class="ch"><select id="tmM" data-c="tmM" aria-label="${t('month')}">${opts([[cur, monName(cur)], [prev, monName(prev)]], DL.m)}</select></div><p class="mut">${t('tmHint')}</p><div class="scroll">${tmTable(DL.m, 'tm')}</div>`, btn('tmPrint', '', ic('printer') + t('print'), 'btn pri outb'), 'wide'); };
 A.tmM = v => { DL.m = v; TOOL.templog(); };
 A.tmPrint = () => printOut(t('tool_templog') + ' · ' + esc(monName(DL.m)), `<style>.pp .tm{font-size:7.5px}.pp .tm td,.pp .tm th{padding:2px}.pp small{display:block}</style>${tmTable(DL.m, 'tm')}<div class="sg"><div>${t('approvedBy')}</div></div>`, 1);
-
-/* ================= documents ================= */
-const DF = { q: '', cat: '', d: '', ph: '', type: '', sort: 'new' };
-const lvSee = d => (can(d.acc) || isHr() && d.acc === 'mgr') && (!d.arch || can('owner'));
-const words = q => { const w = String(q).toLowerCase().normalize('NFC').split(/[\s,?!.]+/).filter(x => x.length > 1), out = new Set(w); SYN.forEach(g => { if (g.some(s => String(q).toLowerCase().includes(s))) g.forEach(s => out.add(s)); }); return [...out]; };
-/** Score a document against a question, in any of the three languages. */
-function docScore(d, ws) { const n = d.n.join(' ').toLowerCase(), b = d.body.join(' ').toLowerCase(), c = (CATS[d.cat].join(' ') + ' ' + (d.d === 'all' ? '' : [].concat(...[DEPT[d.d][1]].map(x => Array.isArray(x) ? x : x[ST.prop])).join(' '))).toLowerCase(); return ws.reduce((s, w) => s + (n.includes(w) ? 5 : 0) + (b.includes(w) ? 2 : 0) + (c.includes(w) ? 1 : 0), 0); }
-function docList() {
-  const ws = words(DF.q); let x = docsOf(ST.prop).filter(d => lvSee(d) && (!DF.cat || d.cat === DF.cat) && (!DF.d || d.d === DF.d || d.d === 'all') && (DF.ph === '' || String(d.ph) === DF.ph) && (!DF.type || d.type === DF.type));
-  if (DF.q.trim()) { x = x.map(d => [d, ws.length ? docScore(d, ws) : 0]).filter(z => z[1] > 0).sort((a, b) => b[1] - a[1]).map(z => z[0]); if (DF.sort === 'name') x.sort((a, b) => L(a.n).localeCompare(L(b.n))); return x; }
-  return x.sort((a, b) => DF.sort === 'name' ? L(a.n).localeCompare(L(b.n)) : DF.sort === 'cat' ? a.cat.localeCompare(b.cat) : GS ? 0 : a.days - b.days);
-}
-const docCard = d => `<button type="button" class="doc ${d.arch ? 'arch' : ''}" data-a="docOpen" data-x="${d.id}"><span class="ty">${d.type}</span><span><b>${h(d.n)}</b><small>${h(CATS[d.cat])} · ${esc(d.d === 'all' ? tr('allDept') : dn(d.d))}</small><small>${t('updated')} ${fd(docDay(d))}${!GS && d.days < 7 ? ' ' + pill('soon', t('isNew')) : ''}${d.acc !== 'sup' ? ' ' + pill('idle', t('acc_' + d.acc)) : ''}${d.arch ? ' ' + pill('idle', t('archived')) : ''}</small></span></button>`;
-const docRes = () => { const x = docList(); return `<p class="mut">${t('docN', x.length)}${Object.entries(DF).some(([k, v]) => k !== 'sort' && v) ? ' · ' + btn('docClr', '', t('clearF'), 'lnk') : ''}</p><div class="docs ${ST.docv === 'list' ? 'list' : ''}">${x.map(docCard).join('')}</div>${x.length ? '' : empty(t('noDoc'), 'search')}`; };
-VIEW.docs = () => {
-  const all = docsOf(ST.prop).filter(lvSee);
-  return `<div class="w pg"><div class="ph"><h1>${t('tab_docs')}</h1><div class="acts">${seg('docv', ST.docv || 'grid', [['grid', ic('layout-grid') + `<span class="sr">${t('grid2')}</span>`], ['list', ic('list') + `<span class="sr">${t('list')}</span>`]])}${btn('docPrint', '', ic('printer') + t('printList'), 'btn outb')}</div></div>
-  <div class="phs">${PHASES.map((x, i) => `<button type="button" data-a="docPh" data-x="${i}" aria-pressed="${DF.ph === String(i)}"><i></i><b>${h(x)}</b><small>${t('docN', all.filter(d => d.ph === i).length)}</small></button>`).join('')}</div>
-  <div class="dbar"><label class="srch">${ic('search')}<span class="sr">${t('search')}</span><input type="search" id="docq" value="${esc(DF.q)}" placeholder="${t('searchPh')}" data-live="docQ" autocomplete="off"></label>
-  <select id="dcat" data-c="docCat" aria-label="${t('category')}">${opts([['', tr('allCat')], ...Object.entries(CATS).map(([k, v]) => [k, L(v)])], DF.cat)}</select><select id="ddep" data-c="docDep" aria-label="${t('dept')}">${opts([['', tr('allDept')], ...DKEYS[ST.prop].map(k => [k, dn(k)])], DF.d)}</select><select id="dtyp" data-c="docTyp" aria-label="${t('type')}">${opts([['', tr('allType')], ['PDF', 'PDF'], ['DOC', 'DOC'], ['XLS', 'XLS']], DF.type)}</select><select id="dsort" data-c="docSort" aria-label="${t('sort')}">${opts([['new', tr('sortNew')], ['name', tr('sortName')], ['cat', tr('sortCat')]], DF.sort)}</select></div>
-  <div id="docres">${docRes()}</div></div>`;
-};
-let nohitT;
-A.docQ = v => { DF.q = v; $('docres').innerHTML = docRes(); clearTimeout(nohitT); nohitT = setTimeout(() => { if (ST.user && v.trim().length > 2 && !docList().length) log('nohit', v.trim().slice(0, 60)); }, 1500); };
-const dfSet = k => v => { DF[k] = v; $('docres').innerHTML = docRes(); };
-A.docCat = dfSet('cat'); A.docDep = dfSet('d'); A.docTyp = dfSet('type'); A.docSort = dfSet('sort');
-A.docPh = v => { DF.ph = DF.ph === v ? '' : v; redraw(); };
-A.docClr = () => { Object.assign(DF, { q: '', cat: '', d: '', ph: '', type: '' }); redraw(); };
-A.docv = v => { ST.docv = v; saveUI(); redraw(); };
-A.docOpen = id => { const d = docsOf(ST.prop).find(x => x.id === id); if (!d || !lvSee(d)) return; log('doc', id); dlg(h(d.n), `<p class="mut">${h(CATS[d.cat])} · ${d.type} · ${t('updated')} ${fd(docDay(d))}</p><p class="dtx">${h(d.body)}</p><p class="mut">${t('docSample')}</p>`, (can('owner') ? btn('docEdit', id, ic('edit') + t('edit')) : '') + btn('docCopy', id, ic('copy') + t('copy')) + btn('docOne', id, ic('printer') + t('print'), 'btn pri outb')); };
-A.docCopy = async id => { const d = DOCS.find(x => x.id === id); try { await navigator.clipboard.writeText(L(d.n) + '\n' + L(d.body)); toast(tr('copied'), 'ok'); } catch (e) { toast(tr('copyFail'), 'bad'); } };
-A.docOne = id => { const d = DOCS.find(x => x.id === id); printOut(h(d.n), `<p>${h(d.body)}</p>`); };
-A.docPrint = () => printOut(t('docReg'), `<table><tr><th>#</th><th>${t('title')}</th><th>${t('category')}</th><th>${t('dept')}</th><th>${t('type')}</th><th>${t('updated')}</th></tr>${docList().map((d, i) => `<tr><td>${i + 1}</td><td>${h(d.n)}</td><td>${h(CATS[d.cat])}</td><td>${esc(d.d === 'all' ? tr('allDept') : dn(d.d))}</td><td>${d.type}</td><td>${fd(docDay(d))}</td></tr>`).join('')}</table>`);
-A.docEdit = id => { const d = docsOf(ST.prop).find(x => x.id === id); DL = { cat: d.cat, acc: d.acc, ph: String(d.ph), arch: d.arch || 0 }; dlg(t('edit') + ' · ' + h(d.n), `<div class="g2">${field(t('category'), `<select id="deC" data-m="D.cat">${opts(Object.entries(CATS).map(([k, v]) => [k, L(v)]), d.cat)}</select>`)}${field(t('phase'), `<select id="deP" data-m="D.ph">${opts(PHASES.map((x, i) => [i, L(x)]), d.ph)}</select>`)}</div>${field(t('whoSees'), `<select id="deA" data-m="D.acc">${opts(['sup', 'mgr', 'area', 'owner'].map(k => [k, tr('acc_' + k)]), d.acc)}</select>`)}<label class="cb"><input type="checkbox" id="deH" data-m="D.arch" ${d.arch ? 'checked' : ''}> ${t('hideDoc')}</label>`, btn('docSave', id, t('save'), 'btn pri')); };
-A.docSave = id => { db().docs[id] = { cat: DL.cat, acc: DL.acc, ph: +DL.ph, arch: DL.arch }; commit(); closeDlg(); redraw(); toast(tr('saved'), 'ok'); };
-
-/* ---------- document assistant ---------- */
-const CH = { msgs: [], busy: 0 };
-A.chat = () => { dlg(ic('message-chatbot') + ' ' + t('askDocs'), `<div class="msgs" id="msgs">${chatMsgs()}</div>`, `<form id="cform" class="cf"><input id="cq" aria-label="${t('askPh')}" placeholder="${t('askPh')}" autocomplete="off"><button class="btn pri" type="submit" aria-label="${t('send')}">${ic('send')}</button></form>`, 'chat'); $('cq').focus(); const m = $('dlg').querySelector('.db'); m.scrollTop = m.scrollHeight; };
-const chatMsgs = () => `<div class="m bot">${t('chatHi')}</div>${CH.msgs.length ? '' : `<div class="chips wrap">${[1, 2, 3].map(i => btn('chatS', tr('chatS' + i), t('chatS' + i), 'chip')).join('')}</div>`}${CH.msgs.map((m, i) => m.me ? `<div class="m me">${esc(m.tx)}</div>` : `<div class="m bot"><p>${esc(m.tx)}</p>${(m.docs || []).map(id => docCard(docsOf(ST.prop).find(d => d.id === id))).join('')}${m.docs && m.docs.length && !m.ai ? btn('chatAI', i, ic('sparkles') + t('askAI'), 'btn aib') : ''}</div>`).join('')}`;
-const chatDraw = () => { const e = $('msgs'); if (!e) return; e.innerHTML = chatMsgs(); const b = e.parentElement; b.scrollTop = b.scrollHeight; };
-A.chatS = q => ask(q);
-A.sub_cform = () => { const q = $('cq').value.trim(); if (q) { $('cq').value = ''; ask(q); } };
-function ask(q) { const ws = words(q), hit = docsOf(ST.prop).filter(lvSee).map(d => [d, docScore(d, ws)]).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]); CH.msgs.push({ me: 1, tx: q }, hit.length ? { tx: L(hit[0].body), docs: hit.map(d => d.id), q } : { tx: tr('chatNone') }); if (!hit.length) log('nohit', q.slice(0, 60)); else log('ask', q.slice(0, 60)); chatDraw(); }
-A.chatAI = async i => { const m = CH.msgs[+i]; if (!ASKAI || CH.busy) return; CH.busy = 1; m.ai = 1; const a = { tx: '…' }; CH.msgs.push(a); chatDraw(); try { const src = m.docs.map(id => { const d = DOCS.find(x => x.id === id); return '# ' + L(d.n) + '\n' + L(d.body); }).join('\n\n'); const r = await ASKAI([{ role: 'user', content: `Answer the question for hotel staff in ${{ th: 'Thai', lo: 'Lao', en: 'English' }[ST.lang]}, in at most 4 short sentences, using only the documents below. If they do not contain the answer, say so.\n\nDocuments:\n${src}\n\nQuestion: ${m.q}` }], { onText: ({ text }) => { a.tx = text; chatDraw(); } }); a.tx = r.text; } catch (e) { a.tx = tr('aiFail'); } CH.busy = 0; chatDraw(); };
 
 /* ================= staff schedule ================= */
 let WK = 0; const SHC = ['M', 'A', 'N', 'O', 'L'];

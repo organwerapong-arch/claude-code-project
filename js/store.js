@@ -67,8 +67,8 @@ const dn = (k, p) => { const x = DEPT[k]; if (!x) return tr('allDept'); return L
 const stockOf = p => STOCK.filter(s => GS ? s.on && DKEYS[p].includes(s.d) && (s.place === 'all' || s.place === p) : !s.only || s.only === p);
 const stockBy = k => STOCK.find(i => i.k === k) || { k, n: k, u: '', price: 0, min: 0, par: 0 };
 /** Day a document was last updated. The sample texts carry only an age in days. */
-const docDay = d => addD(GS ? Sync.start.slice(0, 10) : today(), GS ? 0 : -d.days);
-const docsOf = p => DOCS.filter(d => !d.only || d.only === p).map(d => ({ ...d, ...(db(p).docs[d.id] || {}) }));
+const docDay = d => d.day > DOCDAY ? d.day : DOCDAY;
+const docsOf = p => { const own = (ME.on ? HR[p] && HR[p].docs : db(p).docs) || {}; return DOCS.filter(d => !d.only || d.only === p).map(d => ({ ...d, ...own[d.id] })); };
 const can = lv => ST.user && RANK[ST.user.lv] >= RANK[lv];
 /** HR and the owner: the only ones who open people's records and approve schedules. */
 const isHr = () => !!ST.user && HRC.isHr(ST.user.lv);

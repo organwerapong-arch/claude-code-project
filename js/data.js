@@ -76,7 +76,7 @@ const FORMS = {
     นับขวดและล็อกตู้|ນັບຂວດ ແລະ ລັອກຕູ້|Bottles counted, cabinet locked
     เช็ดโต๊ะ เก็บเบาะ|ເຊັດໂຕະ ເກັບເບາະ|Tables wiped, cushions stored`) },
   eng_am: { d: 'eng', kind: 'meas', due: '09:00', n: _('ค่าระบบน้ำและไฟ|ຄ່າລະບົບນ້ຳ ແລະ ໄຟ|Water and power readings'), units: units(`
-    e1;55;65;°C;น้ำร้อนส่วนกลาง|ນ້ຳຮ້ອນສ່ວນກາງ|Central hot water;hot
+    e1;60;70;°C;น้ำร้อนส่วนกลาง|ນ້ຳຮ້ອນສ່ວນກາງ|Central hot water;hot
     e2;2;4;bar;แรงดันน้ำ|ແຮງດັນນ້ຳ|Water pressure;eng
     e3;60;100;%;ระดับถังน้ำสำรอง|ລະດັບຖັງນ້ຳສຳຮອງ|Reserve tank level;eng
     e4;12.4;14.4;V;แบตเตอรี่เครื่องปั่นไฟ|ແບັດເຕີຣີເຄື່ອງປັ່ນໄຟ|Generator battery;eng`) },
@@ -273,26 +273,46 @@ const sopItems = d => [...SOPALL.map((x, i) => ({ ...x, k: 'a' + i })), ...SOPD[
 
 const CATS = { sop: _('คู่มือมาตรฐาน|ຄູ່ມືມາດຕະຖານ|Standards'), hr: _('บุคคล|ບຸກຄະລາກອນ|People'), safe: _('ความปลอดภัย|ຄວາມປອດໄພ|Safety'), menu: _('เมนูและสูตร|ເມນູ ແລະ ສູດ|Menus and recipes'), ops: _('แบบฟอร์มงาน|ແບບຟອມວຽກ|Work forms') };
 const PHASES = [_('ก่อนเปิด|ກ່ອນເປີດ|Pre-opening'), _('ทดลองเปิด|ທົດລອງເປີດ|Soft opening'), _('เปิดบริการ|ເປີດບໍລິການ|In operation'), _('ทบทวนรอบปี|ທົບທວນຮອບປີ|Yearly review')];
-/* id;category;department;access;phase;type;days since update;title;text */
-const DOCS = rows(`
-  fo01;sop;fo;sup;2;PDF;3;ขั้นตอนเช็กอินและเช็กเอาต์|ຂັ້ນຕອນເຊັກອິນ ແລະ ເຊັກເອົາ|Check-in and check-out steps;ตรวจเอกสาร ยืนยันชื่อ เก็บมัดจำ อธิบายเวลาอาหารเช้าและทางหนีไฟ แล้วจึงมอบกุญแจ เช็กเอาต์ก่อน 12:00 และตรวจห้องก่อนคืนมัดจำ|ກວດເອກະສານ ຢືນຢັນຊື່ ເກັບມັດຈຳ ອະທິບາຍເວລາອາຫານເຊົ້າ ແລະ ທາງໜີໄຟ ແລ້ວຈຶ່ງມອບກະແຈ ເຊັກເອົາກ່ອນ 12:00 ແລະ ກວດຫ້ອງກ່ອນຄືນມັດຈຳ|Check ID, confirm the name, take the deposit, explain breakfast times and fire exits, then hand over the key. Check-out is before 12:00; inspect the room before returning the deposit.
-  fo02;ops;fo;sup;2;DOC;12;แบบบันทึกคำขอแขก|ແບບບັນທຶກຄຳຂໍແຂກ|Guest request log;จดหมายเลขห้อง เวลา คำขอ ผู้รับเรื่อง และเวลาที่ทำเสร็จ โทรถามแขกหลังเสร็จภายใน 15 นาที|ຈົດໝາຍເລກຫ້ອງ ເວລາ ຄຳຂໍ ຜູ້ຮັບເລື່ອງ ແລະ ເວລາທີ່ເຮັດແລ້ວ ໂທຖາມແຂກຫຼັງແລ້ວພາຍໃນ 15 ນາທີ|Write the room, time, request, who took it and when it was done. Call the guest within 15 minutes of finishing.
-  hk01;sop;hk;sup;2;PDF;5;มาตรฐานทำความสะอาดห้องพัก|ມາດຕະຖານທຳຄວາມສະອາດຫ້ອງພັກ|Room cleaning standard;เปิดระบายอากาศ เก็บผ้า ทำห้องน้ำ ปูเตียง เช็ดฝุ่นจากบนลงล่าง ดูดฝุ่น เติมของใช้ แล้วตรวจกลิ่นและแสงก่อนปิดห้อง|ເປີດລະບາຍອາກາດ ເກັບຜ້າ ເຮັດຫ້ອງນ້ຳ ປູຕຽງ ເຊັດຝຸ່ນຈາກເທິງລົງລຸ່ມ ດູດຝຸ່ນ ຕື່ມເຄື່ອງໃຊ້ ແລ້ວກວດກິ່ນ ແລະ ແສງກ່ອນປິດຫ້ອງ|Air the room, strip linen, clean the bathroom, make the bed, dust from top to bottom, vacuum, refill amenities, then check scent and light before closing.
-  hk02;sop;hk;sup;2;PDF;26;ของลืมและของหาย|ຂອງລືມ ແລະ ຂອງເສຍ|Lost and found;ติดป้ายห้อง วันที่ และชื่อผู้พบ ส่งฟรอนต์ภายในกะ เก็บไว้ 90 วัน ของมีค่าเก็บในตู้นิรภัย|ຕິດປ້າຍຫ້ອງ ວັນທີ ແລະ ຊື່ຜູ້ພົບ ສົ່ງພະແນກຕ້ອນຮັບພາຍໃນກະ ເກັບໄວ້ 90 ວັນ ຂອງມີຄ່າເກັບໃນຕູ້ນິລະໄພ|Label with room, date and finder, hand to the front desk within the shift and keep for 90 days. Valuables go in the safe.
-  kit01;safe;kit;sup;2;PDF;8;ความปลอดภัยอาหารและอุณหภูมิ|ຄວາມປອດໄພອາຫານ ແລະ ອຸນຫະພູມ|Food safety and temperatures;ตู้เย็น 1–5°C ตู้แช่แข็งไม่เกิน -18°C อาหารร้อนเกิน 60°C ถ้าอยู่นอกเกณฑ์เกิน 2 ชั่วโมงให้ทิ้งและบันทึก|ຕູ້ເຢັນ 1–5°C ຕູ້ແຊ່ແຂງບໍ່ເກີນ -18°C ອາຫານຮ້ອນເກີນ 60°C ຖ້າຢູ່ນອກເກນເກີນ 2 ຊົ່ວໂມງໃຫ້ຖິ້ມ ແລະ ບັນທຶກ|Fridges 1–5°C, freezers at or below -18°C, hot food above 60°C. Discard and record food out of range for more than 2 hours.
-  kit02;sop;kit;sup;2;PDF;18;การดูแลน้ำมันทอด|ການເບິ່ງແຍງນ້ຳມັນທອດ|Frying oil care;วัด TPM ทุกวัน ต่ำกว่า 20% ใช้ต่อได้ 20–24% ให้กรอง ตั้งแต่ 24% ต้องเปลี่ยน ห้ามเทลงท่อ|ວັດ TPM ທຸກມື້ ຕ່ຳກວ່າ 20% ໃຊ້ຕໍ່ໄດ້ 20–24% ໃຫ້ກອງ ຕັ້ງແຕ່ 24% ຕ້ອງປ່ຽນ ຫ້າມຖອກລົງທໍ່|Test TPM daily. Below 20% keep using, 20–24% filter, 24% or more replace. Never pour down the drain.
-  kit03;menu;kit;sup;2;DOC;31;สูตรอาหารเช้า|ສູດອາຫານເຊົ້າ|Breakfast recipes;เฝอ ข้าวเปียก ไข่กระทะ และขนมปังบาแกตต์ ระบุปริมาณต่อ 10 ที่ และเวลาเตรียมก่อน 06:30|ເຝີ ເຂົ້າປຽກ ໄຂ່ກະທະ ແລະ ເຂົ້າຈີ່ ລະບຸປະລິມານຕໍ່ 10 ທີ່ ແລະ ເວລາກຽມກ່ອນ 06:30|Noodle soup, rice porridge, pan eggs and baguette, with quantities per 10 portions and preparation times before 06:30.
-  fb01;menu;fb;sup;2;PDF;6;สูตรเครื่องดื่มและค็อกเทล|ສູດເຄື່ອງດື່ມ ແລະ ຄັອກເທວ|Drinks and cocktail recipes;ใช้ตวงทุกแก้ว เอสเปรสโซ 18 กรัม สกัด 25–30 วินาที ค็อกเทลใช้เหล้าฐาน 45 มล.|ໃຊ້ຕວງທຸກຈອກ ເອສເປຣສໂຊ 18 ກຣາມ ສະກັດ 25–30 ວິນາທີ ຄັອກເທວໃຊ້ເຫຼົ້າພື້ນ 45 ມລ.|Measure every glass. Espresso 18 g, 25–30 seconds. Cocktails use 45 ml of base spirit.
-  fb02;sop;fb;sup;2;PDF;15;ลำดับการบริการที่โต๊ะ|ລຳດັບການບໍລິການທີ່ໂຕະ|Table service sequence;ต้อนรับใน 1 นาที เสิร์ฟน้ำ ถามอาการแพ้ ทวนออร์เดอร์ ตรวจความพอใจหลังเสิร์ฟ 3 นาที|ຕ້ອນຮັບໃນ 1 ນາທີ ເສີບນ້ຳ ຖາມອາການແພ້ ທວນອໍເດີ ກວດຄວາມພໍໃຈຫຼັງເສີບ 3 ນາທີ|Welcome within 1 minute, serve water, ask about allergies, repeat the order, check back after 3 minutes.
-  safe01;safe;all;sup;2;PDF;40;แผนอพยพและเหตุไฟไหม้|ແຜນອົບພະຍົບ ແລະ ເຫດໄຟໄໝ້|Evacuation and fire plan;กดสัญญาณ โทรแจ้งหน่วยดับเพลิง พาแขกไปจุดรวมพล ห้ามใช้ลิฟต์ นับจำนวนแขกตามรายชื่อฟรอนต์|ກົດສັນຍານ ໂທແຈ້ງໜ່ວຍດັບເພີງ ພາແຂກໄປຈຸດລວມພົນ ຫ້າມໃຊ້ລິຟ ນັບຈຳນວນແຂກຕາມລາຍຊື່ພະແນກຕ້ອນຮັບ|Raise the alarm, call the fire service, lead guests to the assembly point, do not use lifts, and count guests against the front desk list.
-  safe02;safe;all;sup;2;PDF;22;ปฐมพยาบาลเบื้องต้น|ປະຖົມພະຍາບານເບື້ອງຕົ້ນ|First aid basics;ตรวจความปลอดภัยของพื้นที่ก่อน ขอความช่วยเหลือ บันทึกเหตุการณ์ และแจ้งผู้จัดการทุกครั้ง|ກວດຄວາມປອດໄພຂອງພື້ນທີ່ກ່ອນ ຂໍຄວາມຊ່ວຍເຫຼືອ ບັນທຶກເຫດການ ແລະ ແຈ້ງຜູ້ຈັດການທຸກຄັ້ງ|Make sure the area is safe, call for help, record the incident and always tell the manager.
-  hr01;hr;all;mgr;1;DOC;14;แบบประเมินทดลองงาน|ແບບປະເມີນທົດລອງວຽກ|Probation review form;ประเมินที่ 30 60 และ 90 วัน ให้คะแนนทักษะ การตรงเวลา และการบริการ|ປະເມີນທີ່ 30 60 ແລະ 90 ວັນ ໃຫ້ຄະແນນທັກສະ ການຕົງເວລາ ແລະ ການບໍລິການ|Review at 30, 60 and 90 days. Score skills, punctuality and service.
-  hr02;hr;all;sup;0;PDF;50;คู่มือพนักงานใหม่|ຄູ່ມືພະນັກງານໃໝ່|New staff handbook;เวลาทำงาน การแต่งกาย การลา และช่องทางแจ้งปัญหา|ເວລາເຮັດວຽກ ການແຕ່ງກາຍ ການລາ ແລະ ຊ່ອງທາງແຈ້ງບັນຫາ|Working hours, dress, leave and how to raise a problem.
-  hr03;hr;all;mgr;0;DOC;60;รายละเอียดตำแหน่งงาน|ລາຍລະອຽດຕຳແໜ່ງງານ|Job descriptions;หน้าที่ ผู้บังคับบัญชา และทักษะที่ต้องมีของทุกตำแหน่ง|ໜ້າທີ່ ຜູ້ບັງຄັບບັນຊາ ແລະ ທັກສະທີ່ຕ້ອງມີຂອງທຸກຕຳແໜ່ງ|Duties, reporting line and skills for every position.
-  own01;ops;all;area;3;XLS;9;งบประมาณซ่อมบำรุงประจำปี|ງົບປະມານບຳລຸງຮັກສາປະຈຳປີ|Yearly maintenance budget;รายการซ่อมใหญ่ ลำดับความสำคัญ และกำหนดอนุมัติ|ລາຍການສ້ອມໃຫຍ່ ລຳດັບຄວາມສຳຄັນ ແລະ ກຳນົດອະນຸມັດ|Major repairs, priorities and approval dates.
-  eng01;sop;eng;sup;2;PDF;20;ตารางบำรุงรักษาเครื่องจักร|ຕາຕະລາງບຳລຸງຮັກສາເຄື່ອງຈັກ|Equipment maintenance plan;แอร์ล้างทุก 3 เดือน เครื่องปั่นไฟทดสอบทุกสัปดาห์ ถังดับเพลิงตรวจทุกเดือน|ແອລ້າງທຸກ 3 ເດືອນ ເຄື່ອງປັ່ນໄຟທົດສອບທຸກອາທິດ ຖັງດັບເພີງກວດທຸກເດືອນ|Clean air conditioners every 3 months, test the generator weekly, inspect extinguishers monthly.
-  pool01;safe;pool;sup;2;PDF;7;มาตรฐานน้ำสระและสารเคมี|ມາດຕະຖານນ້ຳສະລອຍ ແລະ ສານເຄມີ|Pool water and chemicals;pH 7.2–7.6 คลอรีนอิสระ 1–3 ppm วัดเช้าและบ่าย นอกเกณฑ์ให้ปิดสระจนกว่าจะปกติ|pH 7.2–7.6 ຄລໍຣີນອິດສະຫຼະ 1–3 ppm ວັດເຊົ້າ ແລະ ບ່າຍ ນອກເກນໃຫ້ປິດສະຈົນກວ່າຈະປົກກະຕິ|pH 7.2–7.6, free chlorine 1–3 ppm, tested morning and afternoon. If out of range, close the pool until normal.;namkhan
-  act01;safe;act;sup;2;PDF;11;ความปลอดภัยเรือและคายัก|ຄວາມປອດໄພເຮືອ ແລະ ຄາຢັກ|Boat and kayak safety;ใส่เสื้อชูชีพทุกคน ตรวจอากาศและระดับน้ำ ไม่ออกเรือหลังพระอาทิตย์ตกหรือเมื่อน้ำแรง|ໃສ່ເສື້ອຊູຊີບທຸກຄົນ ກວດອາກາດ ແລະ ລະດັບນ້ຳ ບໍ່ອອກເຮືອຫຼັງຕາເວັນຕົກ ຫຼື ເມື່ອນ້ຳແຮງ|Life jackets for all, check weather and river level, no trips after sunset or in strong current.;namkhan
-  spa01;sop;spa;sup;2;PDF;16;ขั้นตอนต้อนรับและนวด|ຂັ້ນຕອນຕ້ອນຮັບ ແລະ ນວດ|Spa welcome and treatment;ถามสุขภาพ เลือกน้ำมัน ล้างเท้า ถามแรงกด ปิดท้ายด้วยชาสมุนไพร|ຖາມສຸຂະພາບ ເລືອກນ້ຳມັນ ລ້າງຕີນ ຖາມແຮງກົດ ປິດທ້າຍດ້ວຍຊາສະໝຸນໄພ|Ask about health, choose the oil, wash feet, check pressure and finish with herbal tea.;namkhan`).map(l => { const [id, cat, d, acc, ph, type, days, n, body, only] = l.split(';'); return { id, cat, d, acc, ph: +ph, type, days: +days, n: _(n), body: _(body), only }; });
 /* Search helpers: words that mean the same thing. */
-const SYN = [['ห้อง', 'ຫ້ອງ', 'room', 'hk'], ['ไฟไหม้', 'ໄຟໄໝ້', 'fire', 'อพยพ', 'ອົບພະຍົບ', 'evacuation'], ['น้ำมัน', 'ນ້ຳມັນ', 'oil', 'tpm'], ['สระ', 'ສະລອຍ', 'pool', 'คลอรีน', 'ຄລໍຣີນ', 'chlorine'], ['เรือ', 'ເຮືອ', 'boat', 'คายัก', 'ຄາຢັກ', 'kayak'], ['อุณหภูมิ', 'ອຸນຫະພູມ', 'temperature', 'ตู้เย็น', 'ຕູ້ເຢັນ', 'fridge'], ['เช็กอิน', 'เช็คอิน', 'ເຊັກອິນ', 'check-in', 'checkin', 'ฟรอนต์', 'ຕ້ອນຮັບ', 'front'], ['เครื่องดื่ม', 'ເຄື່ອງດື່ມ', 'drink', 'กาแฟ', 'ກາເຟ', 'coffee', 'ค็อกเทล', 'ຄັອກເທວ', 'cocktail'], ['ทดลองงาน', 'ທົດລອງວຽກ', 'probation'], ['ของหาย', 'ของลืม', 'ຂອງລືມ', 'lost'], ['นวด', 'ນວດ', 'spa', 'สปา', 'ສະປາ', 'massage'], ['อาหารเช้า', 'ອາຫານເຊົ້າ', 'breakfast']];
+const SYN = rows(`
+  ห้องพัก|ทำห้อง|ຫ້ອງພັກ|guest room
+  ไฟไหม้|ດັບເພີງ|ดับเพลิง|ໄຟໄໝ້|fire|อพยพ|ອົບພະຍົບ|evacuation|evacuate
+  น้ำมันทอด|ນ້ຳມັນທອດ|frying oil|tpm
+  สระ|ສະລອຍ|pool|คลอรีน|ຄລໍຣີນ|chlorine
+  เรือ|ເຮືອ|boat|คายัก|ຄາຢັກ|kayak
+  อุณหภูมิ|ອຸນຫະພູມ|temperature|ตู้เย็น|ຕູ້ເຢັນ|fridge
+  เช็กอิน|เช็คอิน|ເຊັກອິນ|check-in|checkin|check in
+  เช็กเอาต์|เช็คเอาท์|ເຊັກເອົາ|check-out|checkout
+  เครื่องดื่ม|ເຄື່ອງດື່ມ|drink|กาแฟ|ກາເຟ|coffee|ค็อกเทล|ຄັອກເທວ|cocktail
+  ทดลองงาน|ທົດລອງວຽກ|probation
+  ของหาย|ของลืม|ຂອງລືມ|lost and found|forgotten
+  นวด|ນວດ|สปา|ສະປາ|massage
+  อาหารเช้า|ອາຫານເຊົ້າ|breakfast|บุฟเฟต์|ບຸບເຟ່|buffet
+  จอง|ຈອງ|booking|reservation|ยกเลิก|ຍົກເລີກ|cancel
+  กุญแจ|ກະແຈ|key card|คีย์การ์ด|ຄີກາດ
+  เงินสด|ເງິນສົດ|cash|ปิดยอด|ປິດຍອດ|night audit
+  ร้องเรียน|ຮ້ອງຮຽນ|complaint|ไม่พอใจ
+  ล้างมือ|ລ້າງມື|hand washing|wash hands
+  แพ้อาหาร|ແພ້ອາຫານ|allerg
+  เหล้า|ເຫຼົ້າ|แอลกอฮอล์|ແອນກໍຮໍ|alcohol|เมา|ເມົາ|drunk
+  ปฐมพยาบาล|ປະຖົມພະຍາບານ|first aid|cpr|หมดสติ|ໝົດສະຕິ|unconscious
+  เบอร์ฉุกเฉิน|ເບີສຸກເສີນ|emergency number|1190|1191|1195
+  สำลัก|ສຳລັກ|chok
+  น้ำร้อนลวก|แผลไหม้|ບາດແຜໄໝ້|burn|scald
+  รับของ|ตรวจรับ|ຮັບເຄື່ອງ|ກວດຮັບ|receiving|delivery
+  อุบัติเหตุ|ອຸບັດຕິເຫດ|accident|incident
+  น้ำท่วม|ນ້ຳຖ້ວມ|flood|พายุ|ພາຍຸ|storm|ไฟดับ|ໄຟດັບ|power cut
+  จมน้ำ|ຈົມນ້ຳ|drown
+  สูบบุหรี่|ສູບຢາ|smok
+  ความเป็นส่วนตัว|ຄວາມເປັນສ່ວນໂຕ|privacy|ข้อมูลแขก|ຂໍ້ມູນແຂກ|guest data
+  ตัวเรือด|ໂຕເຮືອດ|bed bug
+  อาเจียน|ຮາກ|vomit|เลือด|ເລືອດ|blood
+  ซักผ้า|ซักรีด|ຊັກລີດ|laundry|linen|ผ้าปู|ຜ້າປູ
+  แต่งกาย|ແຕ່ງກາຍ|เครื่องแบบ|ເຄື່ອງແບບ|uniform|grooming
+  แจ้งซ่อม|ແຈ້ງສ້ອມ|repair|ช่าง|ຊ່າງ|engineer
+  น้ำร้อน|ນ້ຳຮ້ອນ|hot water|legionella
+  สั่งซื้อ|ສັ່ງຊື້|purchas|สต๊อก|สต็อก|ສະຕັອກ|stock
+  กล้อง|ກ້ອງວົງຈອນ|cctv|รปภ|ຍາມ|security patrol
+  ขยะ|ຂີ້ເຫຍື້ອ|waste|รีไซเคิล
+  ลาป่วย|วันลา|ລາພັກ|overtime|โอที|ໂອທີ
+  ตำแหน่งงาน|ຕຳແໜ່ງງານ|job description|หน้าที่`).map(l => l.split('|'));

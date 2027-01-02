@@ -9,6 +9,7 @@ Start a local server in the repository root, then run any of these (Playwright w
     node tests/sweep.js odd         # midnight, year end and other awkward dates
     node tests/t_forms.js davoni    # fill in and send every check (davoni or namkhan)
     node tests/t_sop.js             # SOP review from start to finish, and the tools
+    node tests/t_docs.js            # the hotel documents: texts, search, paper, who sees what
     node tests/t_edge.js            # day change, damaged or full storage, no internet
     node tests/t_hr.js              # shifts, leave, overtime and pay, worked out by hand and compared
     node tests/t_people.js 1        # the people pages with sample data (parts 1 to 4; 4 is who may do what)
