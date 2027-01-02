@@ -1,5 +1,6 @@
 /* Davoni & Namkhan Workspace */
 function setup() { return app_().setup(); }
+function ownerCode() { app_().ownerCode(); }
 function doGet() { return app_().doGet(); }
 function apiLogin(x) { return app_().apiLogin(x); }
 function apiLoad(x) { return app_().apiLoad(x); }
@@ -8,7 +9,7 @@ function apiPhoto(x) { return app_().apiPhoto(x); }
 function apiHr(x) { return app_().apiHr(x); }
 
 const FROM = 'https://raw.githubusercontent.com/organwerapong-arch/claude-code-project/main/apps-script/parts/';
-const PARTS = { server: 'F8ZvlbAnLP0ugiWF0pcW19N3PH9pif6vi4jMDbSNia0=', page: '_8BYzqR1WsWpKg2VlafO7gkT-FrKzrbJpHTCT9S6l84=' };
+const PARTS = { server: 'bXc8wl68nnerEro7dBlZEQO_nWaXFQkRjlsE2rP5TS4=', page: '_8BYzqR1WsWpKg2VlafO7gkT-FrKzrbJpHTCT9S6l84=' };
 const sheets_ = () => SpreadsheetApp.create('');  /* never run: makes Google ask for Sheets too */
 const good_ = (k, s) => Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)) === PARTS[k];
 
@@ -27,4 +28,4 @@ function part_(k) {
   if (k === 'server') C.put(key, s, 21600);
   return s;
 }
-const app_ = () => new Function('page_', part_('server') + '\nreturn { setup, doGet, apiLogin, apiLoad, apiSync, apiPhoto, apiHr };')(() => part_('page'));
+const app_ = () => new Function('page_', part_('server') + '\nreturn { setup, ownerCode, doGet, apiLogin, apiLoad, apiSync, apiPhoto, apiHr };')(() => part_('page'));

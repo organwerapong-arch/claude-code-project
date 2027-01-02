@@ -1,5 +1,6 @@
 /* Davoni & Namkhan Workspace */
 function setup() { return app_().setup(); }
+function ownerCode() { app_().ownerCode(); }
 function doGet() { return app_().doGet(); }
 function apiLogin(x) { return app_().apiLogin(x); }
 function apiLoad(x) { return app_().apiLoad(x); }
@@ -27,4 +28,4 @@ function part_(k) {
   if (k === 'server') C.put(key, s, 21600);
   return s;
 }
-const app_ = () => new Function('page_', part_('server') + '\nreturn { setup, doGet, apiLogin, apiLoad, apiSync, apiPhoto, apiHr };')(() => part_('page'));
+const app_ = () => new Function('page_', part_('server') + '\nreturn { setup, ownerCode, doGet, apiLogin, apiLoad, apiSync, apiPhoto, apiHr };')(() => part_('page'));

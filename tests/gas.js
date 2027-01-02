@@ -1,7 +1,7 @@
 /* A stand-in for Google Apps Script, strict about the things the real one refuses: writing outside the grid, uneven rows,
    cells over 50,000 characters, text that would turn into a formula. Runs apps-script/Code.gs and serves the page inside it. */
 const fs = require('fs'), path = require('path'), vm = require('vm'), http = require('http'), crypto = require('crypto');
-const dir = path.join(__dirname, '..', 'apps-script'), HEAD = ['doGet', 'setup', 'apiLogin', 'apiLoad', 'apiSync', 'apiPhoto', 'apiHr'];
+const dir = path.join(__dirname, '..', 'apps-script'), HEAD = ['doGet', 'setup', 'ownerCode', 'apiLogin', 'apiLoad', 'apiSync', 'apiPhoto', 'apiHr'];
 /** `script` is Code.gs or Short.gs; the short one may fetch only from our own parts folder. */
 exports.world = (script = process.env.GS || 'Code.gs') => {
   let seq = 0; const W = { props: {}, cache: {}, files: {}, folders: {}, books: {}, logs: [], calls: 0, reads: 0, locked: 0 };
@@ -34,7 +34,7 @@ exports.world = (script = process.env.GS || 'Code.gs') => {
   const ctx = vm.createContext({
     console: { log: x => W.logs.push(x), error: x => W.logs.push('ERROR ' + x) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (W.propReads = (W.propReads || 0) + 1, k in W.props) ? W.props[k] : null, setProperty: (k, x) => { W.props[k] = String(x); }, setProperties: o => Object.keys(o).forEach(k => { W.props[k] = String(o[k]); }) }) },
-    CacheService: { getScriptCache: () => ({ get: k => W.cache[k] ?? null, put: (k, x) => { if (typeof x !== 'string' || Buffer.byteLength(x) > 1e5) throw new Error('Cache value'); W.cache[k] = x; }, remove: k => { delete W.cache[k]; } }) },
+    CacheService: { getScriptCache: () => ({ get: k => W.cache[k] ?? null, put: (k, x) => { if (typeof x !== 'string' || Buffer.byteLength(x) > 1e5) throw new Error('Cache value'); W.cache[k] = x; }, remove: k => { delete W.cache[k]; }, removeAll: l => { l.forEach(k => { delete W.cache[k]; }); } }) },
     LockService: { getScriptLock: () => lock },
     UrlFetchApp: { fetch: u => { W.fetched = (W.fetched || 0) + 1; const m = /^https:\/\/raw\.githubusercontent\.com\/organwerapong-arch\/claude-code-project\/main\/apps-script\/parts\/([\w-]+\.txt)$/.exec(u); if (!m || W.offline) throw new Error('Cannot fetch ' + u); const s = fs.readFileSync(path.join(dir, 'parts', m[1]), 'utf8'); return { getContentText: () => W.tamper ? s + ' ' : s }; } },
     Utilities: { Charset: { UTF_8: 'utf8' }, DigestAlgorithm: { SHA_256: 'sha256' }, computeDigest: (a, s) => [...crypto.createHash(a).update(s, 'utf8').digest()], getUuid: () => crypto.randomUUID(), base64Encode: b => Buffer.from(b).toString('base64'), base64Decode: s => [...Buffer.from(s, 'base64')], base64EncodeWebSafe: b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'), computeHmacSha256Signature: (x, k) => [...crypto.createHmac('sha256', k).update(x).digest()], newBlob: (b, t, n) => new Blob(b, t, n), formatDate: (d, tz, f) => { if (tz !== 'Asia/Vientiane') throw new Error('Zone'); const x = new Date(d.getTime() + 7 * 36e5); return f.replace('yyyy', x.getUTCFullYear()).replace('MM', pad(x.getUTCMonth() + 1)).replace('dd', pad(x.getUTCDate())).replace('HH', pad(x.getUTCHours())).replace('mm', pad(x.getUTCMinutes())).replace('ss', pad(x.getUTCSeconds())); } },

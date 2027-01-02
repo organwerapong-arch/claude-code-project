@@ -61,6 +61,15 @@ function setup() {
     console.log('เสร็จแล้ว รหัสเข้าใช้อยู่ในแท็บ "' + TABS.users.name + '" ของชีตนี้: https://docs.google.com/spreadsheets/d/' + id + '/edit');
   } finally { lock.releaseLock(); }
 }
+/** Run by hand in the editor when a code is refused: which Sheet this project really uses, and the owner's code, tried for real.
+    It only writes to the owner's own log, returns nothing and leaves the count of wrong codes alone, because a visitor's page could call it too. */
+function ownerCode() {
+  setup(); CacheService.getScriptCache().removeAll(['conf', 'users']); CONF_ = null;
+  const U = users_(), own = U.filter(u => u.lv === 'owner' && u.on);
+  console.log('แท็บ "' + TABS.users.name + '" ในชีตนี้มี ' + U.length + ' คน');
+  if (!own.length) console.log('ไม่มีแถวระดับ "เจ้าของ" ที่สถานะเป็น "ใช้"');
+  own.forEach(u => { const r = JSON.parse(apiLogin(JSON.stringify({ code: u.code, p: places_(u)[0], dev: 'owner' }))); console.log(u.n[0] + ' | รหัส ' + u.code + ' | ' + (r.t ? 'ทดสอบแล้ว เข้าได้' : 'เข้าไม่ได้: ' + r.err + (r.err === 'LOCKED' ? ' มีการใส่รหัสผิดหลายครั้ง รอ 30 นาที' : u.code.length < 6 ? ' รหัสสั้นกว่า 6 ตัว' : U.filter(x => x.on && x.code === u.code).length > 1 ? ' รหัสซ้ำกับคนอื่น' : ''))); });
+}
 /** Gives a Sheet from before the HR level that choice, and one HR person with a new code. */
 function addHr_() {
   const lock = LockService.getScriptLock(); lock.waitLock(25000);
