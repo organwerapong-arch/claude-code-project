@@ -421,7 +421,8 @@ function diffOp(key, was, now, absolute) {
      ot/<id>               { s, d, a, b, why, st, by, at, hist }
      slip/<yyyy-mm>_<staff> { adj: [{ n, v }], c } c = the figures as they were when the month was closed
      pay/<yyyy-mm>_<place>  { st: 'ok' } when the month is closed
-   st is 'wait', 'ok', 'no' or 'off' (taken back). */
+   st of a request: 'wait' → 'chk' (a manager approved it, HR has not) → 'ok', or 'no', or 'off' (taken back).
+   Only 'ok' counts, and nothing gets there except through 'chk'. */
 const HRC = (() => {
   /* ---------- dates and times as plain text ---------- */
   const two = n => String(n).padStart(2, '0');
@@ -526,11 +527,11 @@ const HRC = (() => {
    */
   const sheet = (C, x) => {
     const e = x.e || {}, a = e.start && e.start > x.a ? e.start : x.a, b = e.end && e.end < x.b ? e.end : x.b, mine = x.leaves.filter(l => l.s === x.s.id && l.st === 'ok'), ots = x.ots.filter(o => o.s === x.s.id);
-    const o = { s: x.s, a: x.a, b: x.b, full: gap(x.a, x.b) + 1, emp: Math.max(0, gap(a, b) + 1), days: [], n: { work: 0, late: 0, lateMin: 0, earlyMin: 0, abs: 0, off: 0, paid: 0, cutLeave: 0 }, lv: {}, reg: 0, night: 0, ot: 0, by: {}, fix: 0, wait: ots.filter(q => q.st === 'wait' && q.d >= x.a && q.d <= x.b).length };
+    const o = { s: x.s, a: x.a, b: x.b, full: gap(x.a, x.b) + 1, emp: Math.max(0, gap(a, b) + 1), days: [], n: { work: 0, late: 0, lateMin: 0, earlyMin: 0, abs: 0, off: 0, paid: 0, cutLeave: 0 }, lv: {}, reg: 0, night: 0, ot: 0, by: {}, fix: 0, wait: ots.filter(q => (q.st === 'wait' || q.st === 'chk') && q.d >= x.a && q.d <= x.b).length };
     range(a, b).forEach(d => {
       const r = day(C, { d, p: x.p, dep: x.s.d, code: (x.sched[d] || {})[x.s.id], rec: (x.att(d.slice(0, 7)) || {})[d.slice(8)], leave: mine.find(l => l.from <= d && l.to >= d), now: x.now });
       const t = r.ot = overtime(C, r, ots.filter(q => q.d === d)); r.ots = ots.filter(q => q.d === d && q.st !== 'off'); r.rec = (x.att(d.slice(0, 7)) || {})[d.slice(8)] || null;
-      if (r.ots.some(q => q.st === 'ok' || q.st === 'wait')) r.more = null;
+      if (r.ots.some(q => q.st === 'ok' || q.st === 'wait' || q.st === 'chk')) r.more = null;
       o.days.push(r); o.reg += r.reg; o.night += r.night; o.ot += t.min;
       [t.by, r.hw].forEach(y => y && Object.keys(y).forEach(k => { o.by[k] = (o.by[k] || 0) + y[k]; }));
       if (r.in != null || r.out != null) { if (r.st !== 'rest') o.n.work += r.half ? .5 : 1; }
@@ -565,7 +566,7 @@ const HRC = (() => {
   const balance = (C, e, sid, leaves, k, on) => {
     const T = leaveType(C, k), own = ((e || {}).lv || {})[k], set = own != null && own !== '', early = !set && T.sm && e && e.start && served(e.start, on) < T.sm ? 1 : 0;
     const max = set ? +own : early ? 0 : T.days || null, sum = st => leaves.filter(l => l.s === sid && l.k === k && l.st === st && l.from.slice(0, 4) === on.slice(0, 4)).reduce((n, l) => n + (+l.days || 0), 0);
-    return { max, early, used: sum('ok'), wait: sum('wait'), left: max == null ? null : max - sum('ok') };
+    return { max, early, used: sum('ok'), wait: sum('wait') + sum('chk'), left: max == null ? null : max - sum('ok') };
   };
 
   /* ---------- checking a week's schedule before it is approved ---------- */
@@ -577,7 +578,7 @@ const HRC = (() => {
       const w = ds.filter(d => on(d, s)), h = w.reduce((n, d) => { const x = shift(C, p, s.d, code(d, s)); return n + x.b - x.a - x.br; }, 0) / 60; let run = 0, seven = '';
       range(add(ds[0], -6), ds[ds.length - 1]).forEach(d => { run = on(d, s) ? run + 1 : 0; if (run >= 7 && d >= ds[0] && !seven) seven = d; });
       if (w.length === 7) out.push({ k: 'nooff', s: s.id }); else if (seven) out.push({ k: 'seven', s: s.id, d: seven }); else if (h > C.week) out.push({ k: 'hours', s: s.id, n: Math.round(h * 10) / 10 });
-      ds.forEach(d => { const q = add(d, -1); if (on(d, s) && on(q, s) && shift(C, p, s.d, code(d, s)).a + 1440 - shift(C, p, s.d, code(q, s)).b < 480) out.push({ k: 'tight', s: s.id, d }); if (on(d, s)) { const l = leaves.find(x => x.s === s.id && !x.half && x.from <= d && x.to >= d && (x.st === 'ok' || x.st === 'wait')); if (l) out.push({ k: l.st === 'ok' ? 'onleave' : 'askleave', s: s.id, d }); } });
+      ds.forEach(d => { const q = add(d, -1); if (on(d, s) && on(q, s) && shift(C, p, s.d, code(d, s)).a + 1440 - shift(C, p, s.d, code(q, s)).b < 480) out.push({ k: 'tight', s: s.id, d }); if (on(d, s)) { const l = leaves.find(x => x.s === s.id && !x.half && x.from <= d && x.to >= d && (x.st === 'ok' || x.st === 'wait' || x.st === 'chk')); if (l) out.push({ k: l.st === 'ok' ? 'onleave' : 'askleave', s: s.id, d }); } });
     });
     return out;
   };
@@ -608,16 +609,19 @@ const HRC = (() => {
   /** Only these levels open people's records, decide on requests and approve schedules. */
   const isHr = lv => lv === 'hr' || lv === 'owner';
   /** who = { type: 'user', id, hr, lv, places } or { type: 'staff', id, p } or { type: 'kiosk', p }. Managers (lv 2 and up) may only hand in leave for someone. */
-  const rights = w => { const hr = w.type === 'user' && !!w.hr; return { hr, ask: hr || w.type === 'user' && w.lv >= 2 }; };
+  const rights = w => { const hr = w.type === 'user' && !!w.hr; const one = w.type === 'user' && w.lv >= 2; return { hr, one, ask: hr || one }; };
   /** The rules a schedule needs. Nothing about pay, tax or codes. */
-  const openSet = s => { const o = {}; ['from', 'sh', 'hol', 'week', 'lt'].forEach(k => { if (s[k] !== undefined) o[k] = s[k]; }); return o; };
+  const openSet = s => { const o = {}; ['from', 'sh', 'hol', 'week', 'lt', 'otDay', 'otMonth', 'cut'].forEach(k => { if (s[k] !== undefined) o[k] = s[k]; }); return o; };
   const inPlace = (s, p) => !!s && (s.place === p || s.place === 'all');
   /** The part of a record this person may see, or null. */
   const show = (R, w, k, v) => {
     const g = kind(k);
     if (w.type === 'staff') { if (g === 'emp') { const o = Object.assign({}, v); delete o.code; return o; } return g === 'slip' ? (v.c ? { c: v.c } : null) : g === 'pay' ? null : v; }
-    if (R.hr) return v; if (g !== 'leave' || !R.ask) return null; if (v.by === w.id) return v;
-    const o = {}; ['s', 'k', 'from', 'to', 'half', 'days', 'st', 'by', 'at'].forEach(c => { if (v[c] !== undefined) o[c] = v[c]; }); return o;
+    if (R.hr) return v; if (!R.ask) return null; if (g === 'ot') return v; if (g !== 'leave') return null; if (v.by === w.id) return v;
+    /* A manager reads the reason while a request is open, and of those they decided on. The certificate and phone number stay with HR. */
+    const o = {}, H = v.hist || [], full = v.st === 'wait' || v.st === 'chk' || H.some(x => x.by === w.id);
+    ['s', 'k', 'from', 'to', 'half', 'days', 'st', 'by', 'at'].concat(full ? ['why', 'cover'] : []).forEach(c => { if (v[c] !== undefined) o[c] = v[c]; });
+    o.hist = H.map(x => full ? x : { a: x.a, by: x.by, at: x.at }); if (full && v.ph) o.doc = 1; return o;
   };
   /**
    * One request from the page.
@@ -636,7 +640,7 @@ const HRC = (() => {
         const g = kind(k); if (g === 'set' || !v) return; const sid = sidOf(k, v);
         if (mine ? sid !== w.id : g === 'pay' ? rest(k).slice(8) !== p : !inPlace(by[sid], p)) return;
         if (g === 'att' && !months.includes(rest(k).slice(0, 7))) return; if ((g === 'slip' || g === 'pay') && !mine && !months.includes(rest(k).slice(0, 7))) return;
-        if (g === 'ot' && v.st !== 'wait' && (v.d < a || v.d > b)) return; if (g === 'leave' && v.st !== 'wait' && v.to < year) return;
+        if (g === 'ot' && v.st !== 'wait' && v.st !== 'chk' && (v.d < a || v.d > b)) return; if (g === 'leave' && v.st !== 'wait' && v.st !== 'chk' && v.to < year) return;
         const o = show(R, w, k, v); if (o) rows.push([k, o]);
       });
       const set = box.get('set/main') || {}, out = { rows, set: R.hr || mine ? set : openSet(set), r: R, months, now };
@@ -690,13 +694,15 @@ const HRC = (() => {
         }
         return Object.keys(cur || {}).some(d => !(d in out)) ? undefined : out;
       }
-      /* Leave and overtime: people ask for themselves, a manager may hand in leave for someone, HR or the owner decides. Every step is signed by this side. */
-      if (!next) return undefined; const ST = ['wait', 'ok', 'no', 'off'], own = w.type === 'staff' ? sid === w.id : !!cur && cur.by === w.id;
+      /* Leave and overtime take two approvals, a manager's and then HR's. People ask for themselves. What a manager hands in for someone has passed the first. The owner may do either step. Every step is signed by this side. */
+      if (!next) return undefined; const ST = ['wait', 'chk', 'ok', 'no', 'off'], own = w.type === 'staff' ? sid === w.id : !!cur && cur.by === w.id;
       if (!ST.includes(next.st)) return undefined;
       if (g === 'leave' && !(isDay(next.from) && isDay(next.to) && next.from <= next.to && gap(next.from, next.to) < 200 && C.lt.some(x => x.k === next.k) && +next.days >= 0)) return undefined;
       if (g === 'ot' && !(isDay(next.d) && min(next.a) != null && min(next.b) != null && next.a !== next.b)) return undefined;
-      if (w.type === 'user' && !R.hr && (g === 'ot' || !R.ask)) return undefined;
-      if (!R.hr) { if (!cur ? next.st !== 'wait' : !(own && cur.st === 'wait' && next.st === 'off' && same(Object.assign({}, cur, { st: 0 }), Object.assign({}, next, { st: 0 })))) return undefined; }
+      if (w.type === 'user' && !R.ask) return undefined;
+      const was = cur && cur.st, to = next.st, open = was === 'wait' || was === 'chk', fixed = g === 'ot' ? ['s', 'd', 'a', 'b', 'why'] : ['s', 'k', 'from', 'to', 'half', 'days', 'why', 'cover', 'tel', 'ph'];
+      if (cur && !fixed.every(c => same(cur[c], next[c])) || !R.hr && !same((cur || {}).was, next.was)) return undefined; if (cur && was === to) return cur;
+      if (!(!cur ? to === (R.one ? 'chk' : 'wait') : R.one && was === 'wait' && (to === 'chk' || to === 'no') || R.hr && (was === 'chk' && (to === 'ok' || to === 'no') || was === 'ok' && to === 'off') || own && open && to === 'off')) return undefined;
       const o = Object.assign({}, next, { by: cur ? cur.by : w.id, at: cur ? cur.at : now.s, hist: (cur || {}).hist || [] }); if (!cur || cur.st !== next.st) o.hist = o.hist.concat({ a: next.st, by: w.id, at: now.s, n: String(next.note || '').slice(0, 300) }); return o;
     }
 
@@ -852,7 +858,7 @@ const PAGE = [
 "/* people: files, times, leave, pay */",
 ".info.gap{margin-bottom:16px}.chips.scroll{flex-wrap:nowrap;scrollbar-width:none}.chip .bn{margin-left:2px}.busy .btn,.busy .pk{pointer-events:none;opacity:.6}",
 ".mnav{display:flex;align-items:center;gap:4px}.mnav b{min-width:150px;text-align:center;font-size:17px;line-height:1.25}.mnav small{display:block;font-weight:500}",
-".rq{display:grid;width:100%;grid-template-columns:auto 1fr auto;gap:6px 14px;align-items:center;padding:11px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left}.rq:last-of-type{border-bottom:0}.rqb{grid-column:span 2;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;align-items:center;padding:0;min-height:44px;border:0;background:none;text-align:left}.rqb:hover b{text-decoration:underline}.rqi{color:var(--acc-i)}.rqt{line-height:1.4;font-size:15px}.rqt small{margin-left:8px}.rqt>span{display:block}.pg>.mut{margin-bottom:12px}",
+".rq{display:grid;width:100%;grid-template-columns:auto 1fr auto;gap:6px 14px;align-items:center;padding:11px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left}.rq:last-of-type{border-bottom:0}.otw{margin-top:14px}.otp{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center}.otp .bar{margin:0;height:10px}.bar.full i{background:var(--ok)}.sts{list-style:none;margin:10px 0 0;padding:0}.sts li{display:grid;grid-template-columns:28px 1fr;gap:12px;align-items:center;padding:7px 0;line-height:1.35}.sts i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--soft);font-style:normal;font-weight:600;font-size:14px}.sts i .ic{width:16px;height:16px}.sts .ok i{background:var(--ok);color:#fff}.sts .bad i{background:var(--bad);color:#fff}.rh small{margin-left:8px}.sts .cur i{box-shadow:0 0 0 2px var(--deep2)}.sts b{display:block;font-weight:600}.rqb{grid-column:span 2;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;align-items:center;padding:0;min-height:44px;border:0;background:none;text-align:left}.rqb:hover b{text-decoration:underline}.rqi{color:var(--acc-i)}.rqt{line-height:1.4;font-size:15px}.rqt small{margin-left:8px}.rqt>span{display:block}.pg>.mut{margin-bottom:12px}",
 ".brd{columns:2;column-gap:34px}.brd>div{break-inside:avoid;margin-bottom:16px}.brd h3,.pks p{color:var(--acc-i);font-weight:600}.mor{color:var(--warn)!important}.otb{width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;padding:5px 0}.otb small{display:block}.bar.over i{background:var(--bad)}",
 ".hrt th,.hrt td{padding:7px 10px;white-space:nowrap}.hrt .name{text-align:left;min-width:150px;white-space:normal;line-height:1.35;position:sticky;left:0;background:var(--panel)}.hrt thead th:not(.name){text-align:right}.hrt tfoot td,.hrt tfoot th{font-weight:700;border-bottom:0}.hrt .lnk{text-align:left;min-height:40px;line-height:1.3}.inh{padding:12px 8px 0}.tmz{text-align:right;line-height:1.35}.rw .tmz small{display:block}",
 ".ebar{display:grid;grid-template-columns:1fr minmax(150px,210px) auto auto;gap:10px;margin-bottom:16px;align-items:center}.emps{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:10px}.emp{display:flex;gap:14px;align-items:center;text-align:left;border:0;background:var(--panel);border-radius:var(--r);padding:13px 16px;min-height:92px}.emp:hover{box-shadow:inset 0 0 0 1px var(--deep)}.emp>span:last-child{display:grid;line-height:1.35}",
@@ -1888,11 +1894,34 @@ const PAGE = [
 "hHours={0} ชม.|{0} ຊມ.|{0} h",
 "hDaysN={0} วัน|{0} ມື້|{0} day{s}",
 "hq_wait=รออนุมัติ|ລໍອະນຸມັດ|Waiting",
-"hq_ok=อนุมัติแล้ว|ອະນຸມັດແລ້ວ|Approved",
-"hq_no=ไม่อนุมัติ|ບໍ່ອະນຸມັດ|Refused",
-"hq_off=ยกเลิกแล้ว|ຍົກເລີກແລ້ວ|Cancelled",
+"ho_wait=รอผู้จัดการ|ລໍຜູ້ຈັດການ|Waiting for manager",
+"ho_chk=รอ HR · 50%|ລໍ HR · 50%|Waiting for HR · 50%",
+"ho_ok=อนุมัติครบ 100%|ອະນຸມັດຄົບ 100%|Approved 100%",
+"ho_no=ไม่อนุมัติ|ບໍ່ອະນຸມັດ|Refused",
+"ho_off=ยกเลิกแล้ว|ຍົກເລີກແລ້ວ|Cancelled",
+"hStep0=ส่งคำขอ|ສົ່ງຄຳຂໍ|Requested",
+"hStep1=ขั้นที่ 1 ผู้จัดการ|ຂັ້ນທີ 1 ຜູ້ຈັດການ|Step 1: manager",
+"hStep2=ขั้นที่ 2 HR|ຂັ້ນທີ 2 HR|Step 2: HR",
+"hStepW=รอตรวจและอนุมัติ|ລໍກວດ ແລະ ອະນຸມັດ|Waiting for approval",
+"hPass=อนุมัติขั้นที่ 1|ອະນຸມັດຂັ້ນທີ 1|Approve step 1",
+"hPass2=อนุมัติขั้นที่ 2|ອະນຸມັດຂັ້ນທີ 2|Approve step 2",
+"hPassDone=อนุมัติขั้นที่ 1 แล้ว ส่งต่อให้ HR|ອະນຸມັດຂັ້ນທີ 1 ແລ້ວ ສົ່ງຕໍ່ໃຫ້ HR|Step 1 approved and sent to HR",
+"hOkAll=อนุมัติครบ 100% แล้ว|ອະນຸມັດຄົບ 100% ແລ້ວ|Fully approved",
+"hStepOk=อนุมัติแล้ว|ອະນຸມັດແລ້ວ|Approved",
+"hWaitMgr=คำขอที่รอผู้จัดการ|ຄຳຂໍທີ່ລໍຜູ້ຈັດການ|Requests waiting for a manager",
+"hWaitMgrS=เมื่อผู้จัดการอนุมัติขั้นที่ 1 แล้ว รายการจะมาให้ HR ตรวจ|ເມື່ອຜູ້ຈັດການອະນຸມັດຂັ້ນທີ 1 ແລ້ວ ລາຍການຈະມາໃຫ້ HR ກວດ|HR can check these once a manager has approved step 1",
+"hTodo=คำขอรอคุณตรวจ|ຄຳຂໍລໍທ່ານກວດ|Requests for you to check",
+"hTodoN=คำขอลาและโอที {0} รายการรอคุณตรวจ|ຄຳຂໍລາ ແລະ ໂອທີ {0} ລາຍການລໍທ່ານກວດ|{0} leave or overtime request{s} to check",
+"hTodoS=อนุมัติขั้นที่ 1 แล้วส่งต่อให้ HR|ອະນຸມັດຂັ້ນທີ 1 ແລ້ວສົ່ງຕໍ່ໃຫ້ HR|Approve step 1, then it goes to HR",
+"hOtFor=บันทึกโอทีแทนพนักงาน|ບັນທຶກໂອທີແທນພະນັກງານ|Record overtime for staff",
+"hOtPass=อนุมัติขั้นที่ 1 และส่งให้ HR|ອະນຸມັດຂັ້ນທີ 1 ແລະ ສົ່ງໃຫ້ HR|Approve step 1 and send to HR",
+"hOtToMgr=ส่งให้ผู้จัดการตรวจ|ສົ່ງໃຫ້ຜູ້ຈັດການກວດ|Send to the manager",
+"hOtSentMgr=ส่งให้ผู้จัดการแล้ว|ສົ່ງໃຫ້ຜູ້ຈັດການແລ້ວ|Sent to the manager",
+"hTwoS=ผู้จัดการตรวจก่อน แล้ว HR อนุมัติอีกขั้น|ຜູ້ຈັດການກວດກ່ອນ ແລ້ວ HR ອະນຸມັດອີກຂັ້ນ|A manager checks it first, then HR approves",
+"schOt=โอทีของพนักงาน|ໂອທີຂອງພະນັກງານ|Staff overtime",
+"schOtS=โอทีมีผลเมื่ออนุมัติครบ 2 ขั้น คือผู้จัดการและ HR|ໂອທີມີຜົນເມື່ອອະນຸມັດຄົບ 2 ຂັ້ນ ຄືຜູ້ຈັດການ ແລະ HR|Overtime counts once both the manager and HR have approved it",
+"heOtTwice={0} มีโอทีในช่วงเวลานี้อยู่แล้ว|{0} ມີໂອທີໃນຊ່ວງເວລານີ້ຢູ່ແລ້ວ|{0} already has overtime at this time",
 "hRefuse=ไม่อนุมัติ|ບໍ່ອະນຸມັດ|Refuse",
-"hApprove=อนุมัติ|ອະນຸມັດ|Approve",
 "hOpen=เปิดดู|ເປີດເບິ່ງ|Open",
 "hkIn=กำลังทำงาน|ກຳລັງເຮັດວຽກ|At work",
 "hkLate=มาสาย|ມາຊ້າ|Late",
@@ -1907,7 +1936,7 @@ const PAGE = [
 "hFix=เวลาที่ต้องแก้|ເວລາທີ່ຕ້ອງແກ້|Times to correct",
 "hFixS=ลงเวลาไม่ครบ กดเพื่อใส่เวลาที่ถูกต้อง|ລົງເວລາບໍ່ຄົບ ກົດເພື່ອໃສ່ເວລາທີ່ຖືກຕ້ອງ|A time is missing. Press to enter the right one",
 "hMore=อยู่เกินกะ ยังไม่ได้อนุมัติโอที|ຢູ່ເກີນກະ ຍັງບໍ່ໄດ້ອະນຸມັດໂອທີ|Stayed past the shift, overtime not approved",
-"hMoreS=เวลาเหล่านี้จะไม่ถูกจ่ายจนกว่าจะอนุมัติ|ເວລາເຫຼົ່ານີ້ຈະບໍ່ຖືກຈ່າຍຈົນກວ່າຈະອະນຸມັດ|These hours are not paid until you approve them",
+"hMoreS=เวลาเหล่านี้จะไม่ถูกจ่ายจนกว่าโอทีจะอนุมัติครบ 2 ขั้น|ເວລາເຫຼົ່ານີ້ຈະບໍ່ຖືກຈ່າຍຈົນກວ່າໂອທີຈະອະນຸມັດຄົບ 2 ຂັ້ນ|These hours are not paid until the overtime has both approvals",
 "hBoard=พนักงานทุกคนวันนี้|ພະນັກງານທຸກຄົນມື້ນີ້|Everyone today",
 "hLvDates=วันที่ลา|ວັນທີລາ|Dates",
 "hLvUse=ใช้วันลา|ໃຊ້ມື້ລາ|Leave days used",
@@ -1932,7 +1961,6 @@ const PAGE = [
 "hwOtMonth=รวมแล้วเกิน {0} ชั่วโมงต่อเดือน ต้องขออนุญาตกรมแรงงานก่อน|ລວມແລ້ວເກີນ {0} ຊົ່ວໂມງຕໍ່ເດືອນ ຕ້ອງຂໍອະນຸຍາດພະແນກແຮງງານກ່ອນ|Over {0} hours this month. The labour office must permit it first",
 "hTakeBack=ถอนคำขอ|ຖອນຄຳຂໍ|Withdraw",
 "hCancel=ยกเลิกคำอนุมัติ|ຍົກເລີກການອະນຸມັດ|Cancel the approval",
-"hOkDone=อนุมัติแล้ว|ອະນຸມັດແລ້ວ|Approved",
 "hNoDone=แจ้งไม่อนุมัติแล้ว|ແຈ້ງບໍ່ອະນຸມັດແລ້ວ|Refused",
 "hOffDone=ยกเลิกแล้ว|ຍົກເລີກແລ້ວ|Cancelled",
 "hSent=ส่งคำขอแล้ว|ສົ່ງຄຳຂໍແລ້ວ|Request sent",
@@ -1954,7 +1982,6 @@ const PAGE = [
 "hv_m=HR ใส่เวลา|HR ໃສ່ເວລາ|Entered by HR",
 "hFixWhy=เหตุผลที่แก้|ເຫດຜົນທີ່ແກ້|Reason for the change",
 "hFound=อยู่เกินกะ {0} รวม {1} ชม.|ຢູ່ເກີນກະ {0} ລວມ {1} ຊມ.|Stayed past the shift {0}, {1} h",
-"hApproveOt=อนุมัติเป็นโอที|ອະນຸມັດເປັນໂອທີ|Approve as overtime",
 "hEdits=แก้ไขมาแล้ว {0} ครั้ง|ແກ້ໄຂມາແລ້ວ {0} ຄັ້ງ|Changed {0} time{s}",
 "hEmpty=ไม่มีเวลา|ບໍ່ມີເວລາ|No times",
 "hIn=เข้างาน|ເຂົ້າວຽກ|In",
@@ -1988,7 +2015,6 @@ const PAGE = [
 "hTelLv=เบอร์ติดต่อระหว่างลา|ເບີຕິດຕໍ່ລະຫວ່າງລາ|Phone during leave",
 "hAttach=แนบรูปเอกสาร|ແນບຮູບເອກະສານ|Attach a picture",
 "hSendReq=ส่งขออนุมัติ|ສົ່ງຂໍອະນຸມັດ|Send for approval",
-"hSaveOk=บันทึกและอนุมัติ|ບັນທຶກ ແລະ ອະນຸມັດ|Save and approve",
 "hLvCount=นับเป็นวันลา {0} วัน|ນັບເປັນມື້ລາ {0} ມື້|Counts as {0} leave day{s}",
 "hOtNew=ขอทำโอที|ຂໍເຮັດໂອທີ|Request overtime",
 "hOtS=กำหนดไว้ไม่เกิน {0} ชม. ต่อวัน และ {1} ชม. ต่อเดือน|ກຳນົດໄວ້ບໍ່ເກີນ {0} ຊມ. ຕໍ່ມື້ ແລະ {1} ຊມ. ຕໍ່ເດືອນ|Limits: {0} h a day and {1} h a month",
@@ -2198,10 +2224,9 @@ const PAGE = [
 "schClean=ไม่พบปัญหาในตารางนี้|ບໍ່ພົບບັນຫາໃນຕາຕະລາງນີ້|No problems found in this schedule",
 "schHowMgr=กดที่ช่องเพื่อวางกะ แล้วส่งให้ HR อนุมัติ ถ้าแก้วันที่อนุมัติแล้วต้องส่งใหม่|ກົດທີ່ຊ່ອງເພື່ອວາງກະ ແລ້ວສົ່ງໃຫ້ HR ອະນຸມັດ ຖ້າແກ້ມື້ທີ່ອະນຸມັດແລ້ວຕ້ອງສົ່ງໃໝ່|Press a cell to plan a shift, then send the week to HR. Changing an approved day means sending it again",
 "schLv=การลาของพนักงาน|ການລາຂອງພະນັກງານ|Staff leave",
-"schLvS=แจ้งลาแทนพนักงานได้ที่นี่ เมื่อ HR อนุมัติแล้ว วันลาจะขึ้นในตารางเอง|ແຈ້ງລາແທນພະນັກງານໄດ້ທີ່ນີ້ ເມື່ອ HR ອະນຸມັດແລ້ວ ມື້ລາຈະຂຶ້ນໃນຕາຕະລາງເອງ|Hand in leave for your staff here. Once HR approves it, it appears on the schedule",
+"schLvS=เมื่ออนุมัติครบ 2 ขั้น คือผู้จัดการและ HR วันลาจะขึ้นในตารางเอง|ເມື່ອອະນຸມັດຄົບ 2 ຂັ້ນ ຄືຜູ້ຈັດການ ແລະ HR ມື້ລາຈະຂຶ້ນໃນຕາຕະລາງເອງ|Leave goes on the schedule by itself once both the manager and HR have approved it",
 "hSeeReq=ดูรายละเอียด|ເບິ່ງລາຍລະອຽດ|See details",
 "hLvFor=แจ้งลาแทนพนักงาน|ແຈ້ງລາແທນພະນັກງານ|Leave for an employee",
-"hLvToHr=ส่งให้ HR อนุมัติ|ສົ່ງໃຫ້ HR ອະນຸມັດ|Send to HR",
 "schBy=ผู้จัดตาราง|ຜູ້ຈັດຕາຕະລາງ|Prepared by",
 "hi_blank={0} ยังไม่ได้ใส่กะเลย|{0} ຍັງບໍ່ໄດ້ໃສ່ກະເລີຍ|{0}: no shifts set at all",
 "hi_empty={0} แผนก{1}ไม่มีคนเข้ากะ|{0} ພະແນກ{1}ບໍ່ມີຄົນເຂົ້າກະ|{0}: nobody on shift in {1}",
@@ -2536,7 +2561,8 @@ const PAGE = [
 "     ot/<id>               { s, d, a, b, why, st, by, at, hist }",
 "     slip/<yyyy-mm>_<staff> { adj: [{ n, v }], c } c = the figures as they were when the month was closed",
 "     pay/<yyyy-mm>_<place>  { st: 'ok' } when the month is closed",
-"   st is 'wait', 'ok', 'no' or 'off' (taken back). */",
+"   st of a request: 'wait' → 'chk' (a manager approved it, HR has not) → 'ok', or 'no', or 'off' (taken back).",
+"   Only 'ok' counts, and nothing gets there except through 'chk'. */",
 "const HRC = (() => {",
 "  /* ---------- dates and times as plain text ---------- */",
 "  const two = n => String(n).padStart(2, '0');",
@@ -2641,11 +2667,11 @@ const PAGE = [
 "   */",
 "  const sheet = (C, x) => {",
 "    const e = x.e || {}, a = e.start && e.start > x.a ? e.start : x.a, b = e.end && e.end < x.b ? e.end : x.b, mine = x.leaves.filter(l => l.s === x.s.id && l.st === 'ok'), ots = x.ots.filter(o => o.s === x.s.id);",
-"    const o = { s: x.s, a: x.a, b: x.b, full: gap(x.a, x.b) + 1, emp: Math.max(0, gap(a, b) + 1), days: [], n: { work: 0, late: 0, lateMin: 0, earlyMin: 0, abs: 0, off: 0, paid: 0, cutLeave: 0 }, lv: {}, reg: 0, night: 0, ot: 0, by: {}, fix: 0, wait: ots.filter(q => q.st === 'wait' && q.d >= x.a && q.d <= x.b).length };",
+"    const o = { s: x.s, a: x.a, b: x.b, full: gap(x.a, x.b) + 1, emp: Math.max(0, gap(a, b) + 1), days: [], n: { work: 0, late: 0, lateMin: 0, earlyMin: 0, abs: 0, off: 0, paid: 0, cutLeave: 0 }, lv: {}, reg: 0, night: 0, ot: 0, by: {}, fix: 0, wait: ots.filter(q => (q.st === 'wait' || q.st === 'chk') && q.d >= x.a && q.d <= x.b).length };",
 "    range(a, b).forEach(d => {",
 "      const r = day(C, { d, p: x.p, dep: x.s.d, code: (x.sched[d] || {})[x.s.id], rec: (x.att(d.slice(0, 7)) || {})[d.slice(8)], leave: mine.find(l => l.from <= d && l.to >= d), now: x.now });",
 "      const t = r.ot = overtime(C, r, ots.filter(q => q.d === d)); r.ots = ots.filter(q => q.d === d && q.st !== 'off'); r.rec = (x.att(d.slice(0, 7)) || {})[d.slice(8)] || null;",
-"      if (r.ots.some(q => q.st === 'ok' || q.st === 'wait')) r.more = null;",
+"      if (r.ots.some(q => q.st === 'ok' || q.st === 'wait' || q.st === 'chk')) r.more = null;",
 "      o.days.push(r); o.reg += r.reg; o.night += r.night; o.ot += t.min;",
 "      [t.by, r.hw].forEach(y => y && Object.keys(y).forEach(k => { o.by[k] = (o.by[k] || 0) + y[k]; }));",
 "      if (r.in != null || r.out != null) { if (r.st !== 'rest') o.n.work += r.half ? .5 : 1; }",
@@ -2680,7 +2706,7 @@ const PAGE = [
 "  const balance = (C, e, sid, leaves, k, on) => {",
 "    const T = leaveType(C, k), own = ((e || {}).lv || {})[k], set = own != null && own !== '', early = !set && T.sm && e && e.start && served(e.start, on) < T.sm ? 1 : 0;",
 "    const max = set ? +own : early ? 0 : T.days || null, sum = st => leaves.filter(l => l.s === sid && l.k === k && l.st === st && l.from.slice(0, 4) === on.slice(0, 4)).reduce((n, l) => n + (+l.days || 0), 0);",
-"    return { max, early, used: sum('ok'), wait: sum('wait'), left: max == null ? null : max - sum('ok') };",
+"    return { max, early, used: sum('ok'), wait: sum('wait') + sum('chk'), left: max == null ? null : max - sum('ok') };",
 "  };",
 "",
 "  /* ---------- checking a week's schedule before it is approved ---------- */",
@@ -2692,7 +2718,7 @@ const PAGE = [
 "      const w = ds.filter(d => on(d, s)), h = w.reduce((n, d) => { const x = shift(C, p, s.d, code(d, s)); return n + x.b - x.a - x.br; }, 0) / 60; let run = 0, seven = '';",
 "      range(add(ds[0], -6), ds[ds.length - 1]).forEach(d => { run = on(d, s) ? run + 1 : 0; if (run >= 7 && d >= ds[0] && !seven) seven = d; });",
 "      if (w.length === 7) out.push({ k: 'nooff', s: s.id }); else if (seven) out.push({ k: 'seven', s: s.id, d: seven }); else if (h > C.week) out.push({ k: 'hours', s: s.id, n: Math.round(h * 10) / 10 });",
-"      ds.forEach(d => { const q = add(d, -1); if (on(d, s) && on(q, s) && shift(C, p, s.d, code(d, s)).a + 1440 - shift(C, p, s.d, code(q, s)).b < 480) out.push({ k: 'tight', s: s.id, d }); if (on(d, s)) { const l = leaves.find(x => x.s === s.id && !x.half && x.from <= d && x.to >= d && (x.st === 'ok' || x.st === 'wait')); if (l) out.push({ k: l.st === 'ok' ? 'onleave' : 'askleave', s: s.id, d }); } });",
+"      ds.forEach(d => { const q = add(d, -1); if (on(d, s) && on(q, s) && shift(C, p, s.d, code(d, s)).a + 1440 - shift(C, p, s.d, code(q, s)).b < 480) out.push({ k: 'tight', s: s.id, d }); if (on(d, s)) { const l = leaves.find(x => x.s === s.id && !x.half && x.from <= d && x.to >= d && (x.st === 'ok' || x.st === 'wait' || x.st === 'chk')); if (l) out.push({ k: l.st === 'ok' ? 'onleave' : 'askleave', s: s.id, d }); } });",
 "    });",
 "    return out;",
 "  };",
@@ -2723,16 +2749,19 @@ const PAGE = [
 "  /** Only these levels open people's records, decide on requests and approve schedules. */",
 "  const isHr = lv => lv === 'hr' || lv === 'owner';",
 "  /** who = { type: 'user', id, hr, lv, places } or { type: 'staff', id, p } or { type: 'kiosk', p }. Managers (lv 2 and up) may only hand in leave for someone. */",
-"  const rights = w => { const hr = w.type === 'user' && !!w.hr; return { hr, ask: hr || w.type === 'user' && w.lv >= 2 }; };",
+"  const rights = w => { const hr = w.type === 'user' && !!w.hr; const one = w.type === 'user' && w.lv >= 2; return { hr, one, ask: hr || one }; };",
 "  /** The rules a schedule needs. Nothing about pay, tax or codes. */",
-"  const openSet = s => { const o = {}; ['from', 'sh', 'hol', 'week', 'lt'].forEach(k => { if (s[k] !== undefined) o[k] = s[k]; }); return o; };",
+"  const openSet = s => { const o = {}; ['from', 'sh', 'hol', 'week', 'lt', 'otDay', 'otMonth', 'cut'].forEach(k => { if (s[k] !== undefined) o[k] = s[k]; }); return o; };",
 "  const inPlace = (s, p) => !!s && (s.place === p || s.place === 'all');",
 "  /** The part of a record this person may see, or null. */",
 "  const show = (R, w, k, v) => {",
 "    const g = kind(k);",
 "    if (w.type === 'staff') { if (g === 'emp') { const o = Object.assign({}, v); delete o.code; return o; } return g === 'slip' ? (v.c ? { c: v.c } : null) : g === 'pay' ? null : v; }",
-"    if (R.hr) return v; if (g !== 'leave' || !R.ask) return null; if (v.by === w.id) return v;",
-"    const o = {}; ['s', 'k', 'from', 'to', 'half', 'days', 'st', 'by', 'at'].forEach(c => { if (v[c] !== undefined) o[c] = v[c]; }); return o;",
+"    if (R.hr) return v; if (!R.ask) return null; if (g === 'ot') return v; if (g !== 'leave') return null; if (v.by === w.id) return v;",
+"    /* A manager reads the reason while a request is open, and of those they decided on. The certificate and phone number stay with HR. */",
+"    const o = {}, H = v.hist || [], full = v.st === 'wait' || v.st === 'chk' || H.some(x => x.by === w.id);",
+"    ['s', 'k', 'from', 'to', 'half', 'days', 'st', 'by', 'at'].concat(full ? ['why', 'cover'] : []).forEach(c => { if (v[c] !== undefined) o[c] = v[c]; });",
+"    o.hist = H.map(x => full ? x : { a: x.a, by: x.by, at: x.at }); if (full && v.ph) o.doc = 1; return o;",
 "  };",
 "  /**",
 "   * One request from the page.",
@@ -2751,7 +2780,7 @@ const PAGE = [
 "        const g = kind(k); if (g === 'set' || !v) return; const sid = sidOf(k, v);",
 "        if (mine ? sid !== w.id : g === 'pay' ? rest(k).slice(8) !== p : !inPlace(by[sid], p)) return;",
 "        if (g === 'att' && !months.includes(rest(k).slice(0, 7))) return; if ((g === 'slip' || g === 'pay') && !mine && !months.includes(rest(k).slice(0, 7))) return;",
-"        if (g === 'ot' && v.st !== 'wait' && (v.d < a || v.d > b)) return; if (g === 'leave' && v.st !== 'wait' && v.to < year) return;",
+"        if (g === 'ot' && v.st !== 'wait' && v.st !== 'chk' && (v.d < a || v.d > b)) return; if (g === 'leave' && v.st !== 'wait' && v.st !== 'chk' && v.to < year) return;",
 "        const o = show(R, w, k, v); if (o) rows.push([k, o]);",
 "      });",
 "      const set = box.get('set/main') || {}, out = { rows, set: R.hr || mine ? set : openSet(set), r: R, months, now };",
@@ -2805,13 +2834,15 @@ const PAGE = [
 "        }",
 "        return Object.keys(cur || {}).some(d => !(d in out)) ? undefined : out;",
 "      }",
-"      /* Leave and overtime: people ask for themselves, a manager may hand in leave for someone, HR or the owner decides. Every step is signed by this side. */",
-"      if (!next) return undefined; const ST = ['wait', 'ok', 'no', 'off'], own = w.type === 'staff' ? sid === w.id : !!cur && cur.by === w.id;",
+"      /* Leave and overtime take two approvals, a manager's and then HR's. People ask for themselves. What a manager hands in for someone has passed the first. The owner may do either step. Every step is signed by this side. */",
+"      if (!next) return undefined; const ST = ['wait', 'chk', 'ok', 'no', 'off'], own = w.type === 'staff' ? sid === w.id : !!cur && cur.by === w.id;",
 "      if (!ST.includes(next.st)) return undefined;",
 "      if (g === 'leave' && !(isDay(next.from) && isDay(next.to) && next.from <= next.to && gap(next.from, next.to) < 200 && C.lt.some(x => x.k === next.k) && +next.days >= 0)) return undefined;",
 "      if (g === 'ot' && !(isDay(next.d) && min(next.a) != null && min(next.b) != null && next.a !== next.b)) return undefined;",
-"      if (w.type === 'user' && !R.hr && (g === 'ot' || !R.ask)) return undefined;",
-"      if (!R.hr) { if (!cur ? next.st !== 'wait' : !(own && cur.st === 'wait' && next.st === 'off' && same(Object.assign({}, cur, { st: 0 }), Object.assign({}, next, { st: 0 })))) return undefined; }",
+"      if (w.type === 'user' && !R.ask) return undefined;",
+"      const was = cur && cur.st, to = next.st, open = was === 'wait' || was === 'chk', fixed = g === 'ot' ? ['s', 'd', 'a', 'b', 'why'] : ['s', 'k', 'from', 'to', 'half', 'days', 'why', 'cover', 'tel', 'ph'];",
+"      if (cur && !fixed.every(c => same(cur[c], next[c])) || !R.hr && !same((cur || {}).was, next.was)) return undefined; if (cur && was === to) return cur;",
+"      if (!(!cur ? to === (R.one ? 'chk' : 'wait') : R.one && was === 'wait' && (to === 'chk' || to === 'no') || R.hr && (was === 'chk' && (to === 'ok' || to === 'no') || was === 'ok' && to === 'off') || own && open && to === 'off')) return undefined;",
 "      const o = Object.assign({}, next, { by: cur ? cur.by : w.id, at: cur ? cur.at : now.s, hist: (cur || {}).hist || [] }); if (!cur || cur.st !== next.st) o.hist = o.hist.concat({ a: next.st, by: w.id, at: now.s, n: String(next.note || '').slice(0, 300) }); return o;",
 "    }",
 "",
@@ -2917,7 +2948,7 @@ const PAGE = [
 "  if (k === 'sop' && can('mgr')) return db().audits.filter(a => a.st === 'submitted').length;",
 "  if (k === 'sop') return db().audits.filter(a => a.st === 'returned' && a.by === ST.user.id).length;",
 "  if (k === 'hr') return hWaiting().length;",
-"  if (k === 'staff') return schTodo(ST.prop).length;",
+"  if (k === 'staff') return schTodo(ST.prop).length + (isHr() ? 0 : hWaiting().length);",
 "  if (k === 'fb' && can('area')) return db().fb.filter(x => x.st === 'open').length;",
 "  return 0;",
 "}",
@@ -2967,9 +2998,9 @@ const PAGE = [
 "  if (lo.length) follow.push({ i: 'package', tt: t('lowN', lo.length), ts: lo.slice(0, 3).map(i => h(i.n)).join(' · '), a: 'tool', x: 'purchase' });",
 "  const rp = D.repairs.filter(x => x.st !== 'done');",
 "  if (rp.length) follow.push({ i: 'tool', tt: t('repN', rp.length), ts: t('oldest', dur(Math.max(...rp.map(x => minsSince(x.at))))), a: 'tool', x: 'repair' });",
-"  const wk = schTodo(p), hw = isHr() && HR[p] ? hWaiting(p).length : 0;",
+"  const wk = schTodo(p), hw = HR[p] && p === ST.prop ? hWaiting(p).length : 0;",
 "  if (wk.length) follow.push({ i: 'calendar-week', tt: t(isHr() ? 'schAskN' : 'schBackN', wk.length), ts: wk.map(([k]) => fds(k) + ' – ' + fds(addD(k, 6))).join(' · '), a: 'schSee', x: wk[0][0] });",
-"  if (hw && p === ST.prop) follow.push({ i: 'users', tt: t('hWaitN', hw), ts: t('hWaitNs'), a: 'hrGo', x: 'now' });",
+"  if (hw) follow.push(isHr() ? { i: 'users', tt: t('hWaitN', hw), ts: t('hWaitNs'), a: 'hrGo', x: 'now' } : { i: 'users', tt: t('hTodoN', hw), ts: t('hTodoS'), a: 'go', x: 'staff' });",
 "  const sub = D.audits.filter(a => a.st === 'submitted'), ret = D.audits.filter(a => a.st === 'returned'), fo = D.audits.filter(a => a.follow && a.follow < d && !D.audits.some(b => b.staff === a.staff && b.d > a.d));",
 "  if (sub.length && can('mgr')) follow.push({ i: 'clipboard-check', tt: t('subN', sub.length), ts: sub.slice(0, 3).map(a => esc(nm(a.staff))).join(' · '), a: 'sopTab', x: 'queue' });",
 "  if (ret.length) follow.push({ i: 'arrow-left', tt: t('retN', ret.length), ts: ret.map(a => esc(nm(a.staff))).join(' · '), a: 'sopTab', x: 'eval' });",
@@ -3499,19 +3530,29 @@ const PAGE = [
 "A.hrAgain = () => { HV.err = ''; delete HR[ST.prop]; redraw(); };",
 "A.hrTab = k => { HV.tab = k; HV.sf = null; redraw(); document.querySelector('.chips [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); };",
 "A.hrGo = k => { HV.tab = k || 'now'; A.go('hr'); };",
-"const hWaiting = p => [...hlist('leave', p).filter(x => x.st === 'wait').map(x => ({ ...x, g: 'leave' })), ...hlist('ot', p).filter(x => x.st === 'wait').map(x => ({ ...x, g: 'ot' }))].filter(x => WHO[x.s]).sort((a, b) => String(a.at).localeCompare(b.at));",
+"/** Requests that wait for the person who is signed in. */",
+"const hReqs = (p, f) => [...hlist('leave', p).map(x => ({ ...x, g: 'leave' })), ...hlist('ot', p).map(x => ({ ...x, g: 'ot' }))].filter(x => WHO[x.s] && f(x)).sort((a, b) => String(a.at).localeCompare(b.at)), hWaiting = p => hReqs(p, myTurn);",
 "",
 "/* ================= today ================= */",
 "/** Who is here now. Someone still on last night's shift counts as here. */",
 "const hBoard = () => { const d = today(), l = (STAFFX[ST.prop] || []).filter(s => s.on !== false && !((hget('emp/' + s.id) || {}).end < d)); return hSheets(l, null, addD(d, -1), d).map(m => { const [a, b] = m.days.length > 1 ? m.days : [null, m.days[0]]; return { s: m.s, r: a && a.st === 'in' ? a : b }; }).filter(x => x.r); };",
-"const reqRow = x => { const act = x.st === 'wait' && hR().hr, body = `<span class=\"rqi\">${ic(x.g === 'ot' ? 'clock' : 'calendar-week')}</span><span class=\"rqt\">${hWho(x.s)}<span>${x.g === 'ot' ? `${t('ht_ot')} ${fds(x.d)} ${x.a}–${x.b}` : `${esc(hType(x.k))} ${hSpan(x)} · ${t('hDaysN', x.days)}`}${x.why ? ` · ${esc(x.why)}` : ''}</span></span>`; return act ? `<div class=\"rq\">${btn('hReq', x.g + '|' + x.id, body, 'rqb', `title=\"${t('hSeeReq')}\"`)}<div class=\"acts\">${btn('hNo', x.g + '|' + x.id, t('hRefuse'), 'btn') + btn('hOk', x.g + '|' + x.id, t('hApprove'), 'btn pri')}</div></div>` : btn('hReq', x.g + '|' + x.id, body + pill({ wait: 'warn', ok: 'ok', no: 'bad', off: 'idle' }[x.st], t('hq_' + x.st)), 'rq'); };",
+"/** Leave and overtime take two approvals: a manager checks them, then HR. */",
+"const REQC = { wait: 'warn', chk: 'soon', ok: 'ok', no: 'bad', off: 'idle' }, reqPill = x => pill(REQC[x.st], t('ho_' + x.st));",
+"const isOpen = x => x.st === 'wait' || x.st === 'chk', canStep = x => x.st === 'wait' && !!hR().one || x.st === 'chk' && !!hR().hr;",
+"/** Who is asked first. The owner may do a manager's step too, but is not reminded of it. */",
+"const myTurn = x => canStep(x) && !(x.st === 'wait' && hR().hr);",
+"/** Handing in: a manager's own entry counts as step 1, anyone else's goes to a manager. */",
+"const sendBtn = a => ME.on ? btn(a, 'wait', t('hSendReq'), 'btn pri') : hR().one ? btn(a, 'chk', t('hOtPass'), 'btn pri') : btn(a, 'wait', t('hOtToMgr'), 'btn pri'), sentMsg = st => ME.on ? 'hSent' : st === 'chk' ? 'hPassDone' : 'hOtSentMgr';",
+"const okName = x => t(x.st === 'wait' ? 'hPass' : 'hPass2');",
+"const reqRow = x => { const act = myTurn(x), body = `<span class=\"rqi\">${ic(x.g === 'ot' ? 'clock' : 'calendar-week')}</span><span class=\"rqt\">${hWho(x.s)}<span>${x.g === 'ot' ? `${t('ht_ot')} ${fds(x.d)} ${x.a}–${x.b}` : `${esc(hType(x.k))} ${hSpan(x)} · ${t('hDaysN', x.days)}`}${x.why ? ` · ${esc(x.why)}` : ''}</span></span>`; return act ? `<div class=\"rq\">${btn('hReq', x.g + '|' + x.id, body, 'rqb', `title=\"${t('hSeeReq')}\"`)}<div class=\"acts\">${btn('hNo', x.g + '|' + x.id, t('hRefuse'), 'btn') + btn('hOk', x.g + '|' + x.id, okName(x), 'btn pri')}</div></div>` : btn('hReq', x.g + '|' + x.id, body + reqPill(x), 'rq'); };",
 "HVIEW.now = () => {",
-"  const B = hBoard(), n = f => B.filter(x => f(x.r)).length, W = hWaiting(), mg = hR().hr, d = today(), fix = [], more = [];",
+"  const B = hBoard(), n = f => B.filter(x => f(x.r)).length, W = hWaiting(), M1 = hReqs(ST.prop, x => x.st === 'wait'), mg = hR().hr, d = today(), fix = [], more = [];",
 "  if (mg) hSheets(hPeople(), null, addD(d, -14), d).forEach(m => m.days.forEach(r => { if (r.bad && r.st !== 'in') fix.push([m.s, r]); if (r.more && r.st !== 'in') more.push([m.s, r]); }));",
 "  const ask = Object.entries(db().appr).filter(([k, x]) => x.st === 'sent' && k >= addD(d, -7)), cap = HV.all ? 99 : 5, cut = (l, f) => l.slice(0, cap).map(f).join('') + (l.length > 5 ? btn('hAll', '', HV.all ? t('less') : t('showAll', l.length), 'lnk') : '');",
 "  return `<div class=\"kpis k5\"><div><small>${t('hkIn')}</small><b class=\"num\">${n(r => r.st === 'in')}</b></div><div><small>${t('hkLate')}</small><b class=\"num\">${n(r => r.late > 0)}</b></div><div><small>${t('hkMiss')}</small><b class=\"num\">${n(r => r.st === 'notin' || r.st === 'abs')}</b></div><div><small>${t('hkOff')}</small><b class=\"num\">${n(r => r.st === 'off')}</b></div><div><small>${t('hkLeave')}</small><b class=\"num\">${n(r => r.st === 'leave')}</b></div></div>",
 "  ${mg && ask.length ? ask.map(([k, x]) => `<p class=\"tip\">${ic('calendar-week')}<span>${t('hSchAsk', fds(k) + ' – ' + fds(addD(k, 6)), nm(x.by))}</span>${btn('schSee', k, t('hCheckIt'), 'btn pri')}</p>`).join('') : ''}",
 "  ${W.length ? `<section class=\"card\"><h2>${t('hWaitMe')} <small>${W.length}</small></h2>${cut(W, reqRow)}</section>` : ''}",
+"  ${M1.length ? `<section class=\"card\"><h2>${t('hWaitMgr')} <small>${M1.length}</small></h2><p class=\"mut\">${t('hWaitMgrS')}</p>${cut(M1, reqRow)}</section>` : ''}",
 "  ${mg && (fix.length || more.length) ? `<div class=\"${fix.length && more.length ? 'info two gap' : ''}\">${fix.length ? `<section class=\"card\"><h2>${t('hFix')} <small>${fix.length}</small></h2><p class=\"mut\">${t('hFixS')}</p>${cut(fix.reverse(), ([s, r]) => btn('hDay', s.id + '|' + r.d, `<span>${h(s.n)}<small>${fds(r.d)} ${esc(hTimes(r))}</small></span>${hPill(r)}`, 'rw'))}</section>` : ''}${more.length ? `<section class=\"card\"><h2>${t('hMore')} <small>${more.length}</small></h2><p class=\"mut\">${t('hMoreS')}</p>${cut(more.reverse(), ([s, r]) => btn('hDay', s.id + '|' + r.d, `<span>${h(s.n)}<small>${fds(r.d)} ${HRC.hhmm(r.more[0])}–${HRC.hhmm(r.more[1])}</small></span>${pill('soon', t('hHours', hrs(r.more[1] - r.more[0])))}`, 'rw'))}</section>` : ''}</div>` : ''}",
 "  <section class=\"card\"><div class=\"ch\"><h2>${t('hBoard')}</h2>${mg ? btn('kioAsk', '', ic('clock') + t('kioMake'), 'btn') : ''}</div><div class=\"brd\">${byDept(B.map(x => x.s)).map(([k, l]) => `<div><h3>${esc(dn(k))}</h3>${l.map(s => { const r = B.find(x => x.s.id === s.id).r; return btn('hDay', s.id + '|' + r.d, `<span>${h(s.n)}<small>${esc(hTimes(r) || hShift(s, r.d, r.code))}</small></span>${hPill(r)}`, 'rw'); }).join('')}</div>`).join('')}</div></section>`;",
 "};",
@@ -3523,20 +3564,26 @@ const PAGE = [
 "function reqInfo(g, v) {",
 "  const C = hC(), rowsI = [], add = (a, b) => rowsI.push(`<div class=\"rw\"><span>${a}</span><b class=\"num\">${b}</b></div>`); let warn = [];",
 "  if (g === 'leave') {",
-"    const b = HRC.balance(C, hget('emp/' + v.s), v.s, hlist('leave'), v.k, v.from), T = HRC.leaveType(C, v.k); add(t('hLvDates'), hSpan(v)); add(t('hLvUse'), t('hDaysN', v.days)); if (ME.on || hR().hr) add(t('hLvLeft'), b.max == null ? t('hNoLimit') : t('hLeftOf', b.left, b.max)); if (ME.on || hR().hr) add(t('hLvPaid'), T.pay + '%'); if (T.cert) add(t('hCert'), v.ph ? t('hYes') : t('hNoYet')); if (v.cover) add(t('hCover'), esc(v.cover)); if (v.tel) add(t('hTel'), esc(v.tel));",
-"    if (v.st === 'wait' && hR().hr) { if (b.early) warn.push(tr('hwEarly', T.sm)); else if (b.left != null && +v.days > b.left) warn.push(tr('hwOver')); const s = WHO[v.s]; if (s) HRC.range(v.from, v.to).slice(0, 14).forEach(d => { const t2 = STAFF[ST.prop].filter(q => q.d === s.d && q.id !== s.id); if ('MAN'.includes(hCode(d, v.s) || '-') && t2.length && !t2.some(q => 'MAN'.includes(hCode(d, q.id) || '-'))) warn.push(tr('hwEmpty', fds(d), dn(s.d))); }); }",
+"    const b = HRC.balance(C, hget('emp/' + v.s), v.s, hlist('leave'), v.k, v.from), T = HRC.leaveType(C, v.k); add(t('hLvDates'), hSpan(v)); add(t('hLvUse'), t('hDaysN', v.days)); if (ME.on || hR().hr) add(t('hLvLeft'), b.max == null ? t('hNoLimit') : t('hLeftOf', b.left, b.max)); if (ME.on || hR().hr) add(t('hLvPaid'), T.pay + '%'); if (T.cert) add(t('hCert'), v.ph || v.doc ? t('hYes') : t('hNoYet')); if (v.cover) add(t('hCover'), esc(v.cover)); if (v.tel) add(t('hTel'), esc(v.tel));",
+"    if (isOpen(v) && !ME.on) { if (hR().hr && b.early) warn.push(tr('hwEarly', T.sm)); else if (hR().hr && b.left != null && +v.days > b.left) warn.push(tr('hwOver')); const s = WHO[v.s]; if (s) HRC.range(v.from, v.to).slice(0, 14).forEach(d => { const t2 = STAFF[ST.prop].filter(q => q.d === s.d && q.id !== s.id); if ('MAN'.includes(hCode(d, v.s) || '-') && t2.length && !t2.some(q => 'MAN'.includes(hCode(d, q.id) || '-'))) warn.push(tr('hwEmpty', fds(d), dn(s.d))); }); }",
 "  } else {",
-"    const n = ((HRC.min(v.b) - HRC.min(v.a) + 1440) % 1440), ym = HRC.monthOf(C, v.d), m = WHO[v.s] ? hSheets([WHO[v.s]], ym)[0] : null, done = m ? m.ot : 0, r = m && m.days.find(x => x.d === v.d); add(t('hOtWhen'), `${fd(v.d)} ${v.a}–${v.b}`); add(t('hOtAsk'), t('hHours', hrs(n))); if (r) { add(t('hClocked'), esc(hTimes(r) || '–')); if (v.st === 'ok') add(t('hOtPaid'), t('hHours', hrs(r.ot.min))); } add(t('hOtMonth'), t('hHours', hrs(done)) + ' / ' + C.otMonth);",
-"    if (v.st === 'wait') { if (n > C.otDay * 60) warn.push(tr('hwOtDay', C.otDay)); if (done + n > C.otMonth * 60) warn.push(tr('hwOtMonth', C.otMonth)); }",
+"    const n = ((HRC.min(v.b) - HRC.min(v.a) + 1440) % 1440), ym = HRC.monthOf(C, v.d), m = WHO[v.s] ? hSheets([WHO[v.s]], ym)[0] : null, full = ME.on || hR().hr, mins = o => (HRC.min(o.b) - HRC.min(o.a) + 1440) % 1440, done = !m ? 0 : full ? m.ot : hlist('ot').filter(o => o.s === v.s && o.st === 'ok' && HRC.monthOf(C, o.d) === ym).reduce((k, o) => k + mins(o), 0), r = m && m.days.find(x => x.d === v.d); add(t('hOtWhen'), `${fd(v.d)} ${v.a}–${v.b}`); add(t('hOtAsk'), t('hHours', hrs(n))); if (WHO[v.s] && !ME.on) add(t('hShiftT'), esc(hShift(WHO[v.s], v.d, hCode(v.d, v.s)))); if (r && full) { add(t('hClocked'), esc(hTimes(r) || '–')); if (v.st === 'ok') add(t('hOtPaid'), t('hHours', hrs(r.ot.min))); } add(t('hOtMonth'), t('hHours', hrs(done)) + ' / ' + C.otMonth);",
+"    if (isOpen(v)) { if (n > C.otDay * 60) warn.push(tr('hwOtDay', C.otDay)); if (done + n > C.otMonth * 60) warn.push(tr('hwOtMonth', C.otMonth)); }",
 "  }",
-"  return `${rowsI.join('')}${v.why ? `<p>${esc(v.why)}</p>` : ''}${v.ph && !ME.on ? thumbs([v.ph]) : ''}${warn.map(x => `<p class=\"tip bad\">${ic('alert-triangle')}<span>${esc(x)}</span></p>`).join('')}${!ME.on && (v.hist || []).length ? `<div>${v.hist.map(x => `<div class=\"tl\"><p>${t('hq_' + x.a)}${x.n ? ' · ' + esc(x.n) : ''}</p><small>${esc(nm(x.by))} · ${fdt(x.at)}</small></div>`).join('')}</div>` : ''}`;",
+"  return `${rowsI.join('')}${v.why ? `<p>${esc(v.why)}</p>` : ''}${v.ph && !ME.on ? thumbs([v.ph]) : ''}${warn.map(x => `<p class=\"tip bad\">${ic('alert-triangle')}<span>${esc(x)}</span></p>`).join('')}${reqSteps(v)}`;",
 "}",
-"A.hReq = x => { const [g, id, v] = reqOf(x); if (!v) return; const mine = ME.on || v.by === (ST.user || {}).id, mg = hR().hr; DL = {}; dlg(g === 'ot' ? t('ht_ot') : esc(hType(v.k)), `<div class=\"rh\"><div>${hWho(v.s)}</div>${pill({ wait: 'warn', ok: 'ok', no: 'bad', off: 'idle' }[v.st], t('hq_' + v.st))}</div>${reqInfo(g, v)}${v.st === 'wait' && mg ? field(t('noteOpt'), '<input id=\"hqN\" data-m=\"D.rn\">') : ''}`, v.st === 'wait' ? (mg ? btn('hNo', x, t('hRefuse'), 'btn') + btn('hOk', x, t('hApprove'), 'btn pri') : mine ? btn('hBack', x, t('hTakeBack'), 'btn dan') : '') : v.st === 'ok' && mg ? btn('hBack', x, t('hCancel'), 'btn dan') : ''); };",
+"/** How far a request has come: who did each step and when. */",
+"function reqSteps(v) {",
+"  const H2 = v.hist || [], of = a => H2.filter(x => x.a === a).pop(), one = of('chk'), no = v.st === 'no' ? of('no') : null, by = x => x ? [ME.on ? '' : esc(nm(x.by)), fdt(x.at), x.n ? esc(x.n) : ''].filter(Boolean).join(' · ') : '', pc = { wait: 0, chk: 50, ok: 100 }[v.st];",
+"  const row = (n, c, k, tx) => `<li class=\"${c}\"><i>${c === 'ok' ? ic('check') : c === 'bad' ? ic('x') : n}</i><span><b>${t(k)}</b><small>${tx}</small></span></li>`, first = one || v.st === 'ok', bad = tx => t('ho_no') + ' · ' + tx;",
+"  return `<div class=\"otw\">${pc == null ? '' : `<div class=\"otp\"><span class=\"bar ${pc === 100 ? 'full' : ''}\"><i style=\"width:${pc}%\"></i></span><b class=\"num\">${pc}%</b></div>`}<ol class=\"sts\">${row('', 'ok', 'hStep0', by({ by: v.by, at: v.at }))}${first ? row(1, 'ok', 'hStep1', by(one) || t('hStepOk')) : no ? row(1, 'bad', 'hStep1', bad(by(no))) : row(1, v.st === 'wait' ? 'cur' : '', 'hStep1', v.st === 'wait' ? t('hStepW') : '–')}${of('ok') || v.st === 'ok' ? row(2, 'ok', 'hStep2', by(of('ok')) || t('hStepOk')) : no && first ? row(2, 'bad', 'hStep2', bad(by(no))) : row(2, v.st === 'chk' ? 'cur' : '', 'hStep2', v.st === 'chk' ? t('hStepW') : '–')}</ol>${v.st === 'off' ? `<p class=\"mut\">${t('ho_off')} · ${by(of('off'))}</p>` : ''}</div>`;",
+"}",
+"A.hReq = x => { const [g, id, v] = reqOf(x); if (!v) return; const mine = ME.on || v.by === (ST.user || {}).id, mg = hR().hr, q = { ...v, g, id }, step = canStep(q), open = isOpen(v); DL = {}; dlg(g === 'ot' ? t('ht_ot') : esc(hType(v.k)), `<div class=\"rh\"><div>${hWho(v.s)}</div>${reqPill(q)}</div>${reqInfo(g, v)}${step ? field(t('noteOpt'), '<input id=\"hqN\" data-m=\"D.rn\">') : ''}`, open ? (step ? btn('hNo', x, t('hRefuse'), 'btn') + btn('hOk', x, okName(q), 'btn pri') : mine ? btn('hBack', x, t('hTakeBack'), 'btn dan') : '') : v.st === 'ok' && mg ? btn('hBack', x, t('hCancel'), 'btn dan') : ''); };",
 "/** Puts leave on the schedule, or gives the earlier shifts back. */",
 "function schedLeave(v, on) { const D = db(), was = {}; HRC.range(v.from, v.to).forEach(d => { const c = (D.sched[d] || {})[v.s]; if (on) { if (c !== 'O' && c !== 'L' && !v.half) { was[d] = c || ''; } } else if ((v.was || {})[d] != null && c === 'L') { if (v.was[d]) D.sched[d][v.s] = v.was[d]; else delete D.sched[d][v.s]; } }); if (on) return was; commit(); }",
 "async function decide(x, st) {",
-"  const [g, id, v] = reqOf(x); if (!v) return; const note = (DL.rn || '').trim(), nx = { ...v, st, note: note || undefined }; if (g === 'leave' && st === 'ok') nx.was = schedLeave(v, 1);",
-"  if (!await hrSave([[g + '/' + id, nx]], { ok: 'hOkDone', no: 'hNoDone', off: 'hOffDone' }[st])) return;",
+"  const [g, id, v] = reqOf(x); if (!v) return; if (st === 'ok' && v.st === 'wait') st = 'chk'; const note = (DL.rn || '').trim(), nx = { ...v, st, note: note || undefined }; if (g === 'leave' && st === 'ok') nx.was = schedLeave(v, 1);",
+"  if (!await hrSave([[g + '/' + id, nx]], { chk: 'hPassDone', ok: 'hOkAll', no: 'hNoDone', off: 'hOffDone' }[st])) return;",
 "  if (g === 'leave' && !ME.on) { if (st === 'ok') { const D = db(); Object.keys(nx.was).forEach(d => { (D.sched[d] = D.sched[d] || {})[v.s] = 'L'; }); commit(); } else if (v.st === 'ok') schedLeave(v, 0); } closeDlg(); redraw();",
 "}",
 "A.hOk = x => { const [g, , v] = reqOf(x); if (!$('dlg').open && v && /tip bad/.test(reqInfo(g, v))) return A.hReq(x); decide(x, 'ok'); };",
@@ -3560,7 +3607,7 @@ const PAGE = [
 "  const ph = rec.w.flatMap(w => [w.ip, w.op]).filter(Boolean), via = [...new Set(rec.w.flatMap(w => [w.iv, w.ov]).filter(Boolean))];",
 "  dlg(`${h(s.n)} · ${fds(d)}`, `<div class=\"rh\"><span>${esc(hShift(s, d, r.code))}${r.hol ? ' · ' + h(r.hol.n) : ''}</span>${hPill(r)}</div><div id=\"hdW\">${hdW(mg)}</div>${via.length ? `<p class=\"mut\">${via.map(v => t('hv_' + v)).join(' · ')}</p>` : ''}${thumbs(ph)}",
 "  ${mg ? field(t('hFixWhy'), `<input id=\"hdN\" data-m=\"D.n\" value=\"${esc(DL.n)}\">`) : rec.n ? `<p>${esc(rec.n)}</p>` : ''}",
-"  ${r.ots.map(o => reqRow({ ...o, g: 'ot' })).join('')}${mg && r.more && r.st !== 'in' ? `<p class=\"tip\">${ic('clock')}<span>${t('hFound', HRC.hhmm(r.more[0]) + '–' + HRC.hhmm(r.more[1]), hrs(r.more[1] - r.more[0]))}</span>${btn('hTakeOt', x, t('hApproveOt'), 'btn pri')}</p>` : ''}",
+"  ${r.ots.map(o => reqRow({ ...o, g: 'ot' })).join('')}${mg && r.more && r.st !== 'in' ? `<p class=\"tip\">${ic('clock')}<span>${t('hFound', HRC.hhmm(r.more[0]) + '–' + HRC.hhmm(r.more[1]), hrs(r.more[1] - r.more[0]))}</span>${btn('hTakeOt', x, t(hR().one ? 'hOtPass' : 'hOtToMgr'), 'btn pri')}</p>` : ''}",
 "  ${(rec.e || []).length ? `<details><summary>${t('hEdits', rec.e.length)}</summary>${rec.e.map(e => `<div class=\"tl\"><p class=\"num\">${esc(e.was || tr('hEmpty'))}</p><small>${esc(nm(e.by))} · ${fdt(e.at)}</small></div>`).join('')}</details>` : ''}`, mg && d <= today() ? btn('hDaySave', x, t('save'), 'btn pri') : '');",
 "};",
 "const hdW = ed => DL.w.map((w, i) => `<div class=\"g2 pr\">${field(t('hIn'), `<input type=\"time\" id=\"hdi${i}\" data-m=\"D.w.${i}.i\" value=\"${esc(w.i || '')}\" ${ed ? '' : 'disabled'}>`)}${field(t('hOut'), `<input type=\"time\" id=\"hdo${i}\" data-m=\"D.w.${i}.o\" value=\"${esc(w.o || '')}\" ${ed ? '' : 'disabled'}>`)}</div>`).join('') + (ed && DL.w.length < 4 ? btn('hdAdd', '', ic('plus') + t('hAddPair'), 'lnk') : '');",
@@ -3569,11 +3616,11 @@ const PAGE = [
 "  const [id, d] = x.split('|'), ym = d.slice(0, 7), dd = d.slice(8), k = 'att/' + ym + '_' + id, cur = hget(k) || {}, sh = HRC.shift(hC(), ST.prop, WHO[id].d, hCode(d, id)), w = DL.w.filter(q => q.i || q.o).map(q => { const o = { ...q }; ['i', 'o'].forEach(c => { if (!o[c]) ['', 'v', 'p', 'l'].forEach(z => delete o[c + z]); }); if (sh && sh.b > 1440 && o.i && o.i < '12:00') o.x = 1; else delete o.x; return o; });",
 "  if (w.some(q => q.i && q.i === q.o)) return err('hdo0', tr('heSame')); if (!(cur[dd] || {}).w && !w.length) return closeDlg(); if (await hrSave([[k, { ...cur, [dd]: { ...(cur[dd] || {}), w, n: DL.n.trim() } }]])) { closeDlg(); redraw(); }",
 "};",
-"A.hTakeOt = async x => { const [id, d] = x.split('|'), r = hSheets([WHO[id]], HRC.monthOf(hC(), d))[0].days.find(q => q.d === d); if (!r || !r.more) return; if (await hrSave([['ot/' + uid(), { s: id, d, a: HRC.hhmm(r.more[0]), b: HRC.hhmm(r.more[1]), why: tr('hFromClock'), st: 'ok' }]], 'hOkDone')) { closeDlg(); redraw(); } };",
+"A.hTakeOt = async x => { const [id, d] = x.split('|'), r = hSheets([WHO[id]], HRC.monthOf(hC(), d))[0].days.find(q => q.d === d); if (!r || !r.more) return; if (await hrSave([['ot/' + uid(), { s: id, d, a: HRC.hhmm(r.more[0]), b: HRC.hhmm(r.more[1]), why: tr('hFromClock'), st: hR().one ? 'chk' : 'wait' }]], hR().one ? 'hPassDone' : 'hOtSentMgr')) { closeDlg(); redraw(); } };",
 "",
 "/* ================= leave ================= */",
 "HVIEW.leave = () => {",
-"  const C = hC(), all = hlist('leave').filter(x => WHO[x.s]).sort((a, b) => b.from.localeCompare(a.from)), f = HV.lf, l = all.filter(x => f === 'all' || (f === 'wait' ? x.st === 'wait' : x.st === 'ok' && x.to >= today())), T = C.lt.filter(x => x.on), on = today();",
+"  const C = hC(), all = hlist('leave').filter(x => WHO[x.s]).sort((a, b) => b.from.localeCompare(a.from)), f = HV.lf, l = all.filter(x => f === 'all' || (f === 'wait' ? isOpen(x) : x.st === 'ok' && x.to >= today())), T = C.lt.filter(x => x.on), on = today();",
 "  return `<div class=\"ch\">${seg('hLf', f, [['wait', t('hq_wait')], ['soon', t('hlSoon')], ['all', t('all')]])}${btn('hLvNew', '', ic('plus') + t('hLvFor'), 'btn pri')}</div>",
 "  <section class=\"card\">${l.slice(0, HV.all ? 400 : 12).map(x => reqRow({ ...x, g: 'leave' })).join('') || empty(t('hNoReq'))}${l.length > 12 ? btn('hAll', '', HV.all ? t('less') : t('showAll', l.length), 'lnk') : ''}</section>",
 "  ${hR().hr ? `<section class=\"card np\"><h2 class=\"inh\">${t('hBal', on.slice(0, 4))}</h2><p class=\"mut inh\">${t('hBalS')}</p><div class=\"scroll\"><table class=\"hrt\"><thead><tr><th class=\"name\">${t('name')}</th>${T.map(x => `<th class=\"n\">${h(x.n)}</th>`).join('')}</tr></thead><tbody>${hPeople().map(s => `<tr><th class=\"name\" scope=\"row\">${h(s.n)}<small>${esc(dn(s.d))}</small></th>${T.map(x => { const b = HRC.balance(C, hget('emp/' + s.id), s.id, all, x.k, on); return `<td class=\"n ${b.left != null && b.left < 0 ? 'bad' : ''}\">${b.max == null ? (b.used || '–') : b.early ? `<span title=\"${t('hwEarly', x.sm)}\">${b.used || '–'}</span>` : b.used + ' / ' + b.max}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></section>` : ''}",
@@ -3584,21 +3631,21 @@ const PAGE = [
 "A.hLt = k => { const x = k ? HRC.leaveType(hC(), k) : { k: '', n: ['', '', ''], days: 0, pay: 100, sm: 0, cert: 0, cal: 0, on: 1, tx: '' }; DL = { k, n: { ...x.n }, days: x.days, pay: x.pay, sm: x.sm, cert: x.cert, cal: x.cal, on: x.on, tx: x.tx }; const cb = (m, tx) => `<label class=\"cb\"><input type=\"checkbox\" data-m=\"D.${m}\" ${DL[m] ? 'checked' : ''}><span>${tx}</span></label>`; dlg(k ? h(x.n) : t('hTypeNew'), `<div class=\"g3\">${['ไทย', 'ລາວ', 'English'].map((l, i) => field(t('name') + ' ' + l, `<input id=\"ltn${i}\" data-m=\"D.n.${i}\" value=\"${esc(DL.n[i])}\">`, !i)).join('')}</div><div class=\"g3\">${field(t('hlDays'), `<input id=\"ltd\" inputmode=\"decimal\" data-m=\"D.days\" value=\"${DL.days}\">`)}${field(t('hlPay'), `<input id=\"ltp\" inputmode=\"decimal\" data-m=\"D.pay\" value=\"${DL.pay}\">`)}${field(t('hlSm'), `<input id=\"lts\" inputmode=\"numeric\" data-m=\"D.sm\" value=\"${DL.sm}\">`)}</div>${cb('cert', t('hlCert'))}${cb('cal', t('hlCal'))}${cb('on', t('hlOn'))}${field(t('hlTx'), `<textarea id=\"ltx\" rows=\"2\" data-m=\"D.tx\">${esc(DL.tx)}</textarea>`)}`, btn('hLtSave', '', t('save'), 'btn pri')); };",
 "A.hLtSave = async () => { const n = [0, 1, 2].map(i => String(DL.n[i] || '').trim()), any = n.find(Boolean), days = num(DL.days), pay = num(DL.pay), sm = num(DL.sm); if (!any) return err('ltn0', tr('eTx')); if (days == null || days < 0 || days > 366) return err('ltd', tr('heNum')); if (pay == null || pay < 0 || pay > 100) return err('ltp', tr('heNum')); if (sm == null || sm < 0) return err('lts', tr('heNum')); const H = HR[ST.prop], x = { k: DL.k || 'l' + uid().slice(-8), n: n.map(q => q || any), days, pay, sm, cert: DL.cert ? 1 : 0, cal: DL.cal ? 1 : 0, on: DL.on ? 1 : 0, tx: (DL.tx || '').trim() }, lt = DL.k ? H.C.lt.map(q => q.k === DL.k ? x : q) : [...H.C.lt, x]; if (await hrSave([['set/main', { ...H.set, lt }]])) { closeDlg(); redraw(); } };",
 "/** Asking for leave: for oneself, or by a manager or HR for someone. */",
-"A.hLvNew = () => { if (!HR[ST.prop]) return hrDo(() => hrCall('load', { p: ST.prop }).then(r => hrTake(ST.prop, r))).then(x => { if (x) A.hLvNew(); }); const me = ME.on ? ME.id : '', T = hC().lt.filter(x => x.on); DL = { s: me, k: T[0] && T[0].k, from: addD(today(), 1), to: addD(today(), 1), half: 0, days: '', why: '', cover: '', tel: '', ph: '' }; dlg(t(me ? 'hLvNew' : 'hLvFor'), `${me ? '' : field(t('name'), `<select id=\"lvS\" data-m=\"D.s\" data-c=\"lvCalc\"><option value=\"\"></option>${byDept(STAFF[ST.prop]).map(([k, l]) => `<optgroup label=\"${esc(dn(k))}\">${opts(l.map(s => [s.id, L(s.n)]), '')}</optgroup>`).join('')}</select>`, 1)}${field(t('hLvKind'), `<select id=\"lvK\" data-m=\"D.k\" data-c=\"lvCalc\">${opts(T.map(x => [x.k, L(x.n)]), DL.k)}</select>`)}<div class=\"g2\">${field(t('hFrom'), `<input type=\"date\" id=\"lvF\" data-m=\"D.from\" data-c=\"lvCalc\" value=\"${DL.from}\">`)}${field(t('hTo'), `<input type=\"date\" id=\"lvT\" data-m=\"D.to\" data-c=\"lvCalc\" value=\"${DL.to}\">`)}</div><label class=\"cb\"><input type=\"checkbox\" id=\"lvH\" data-m=\"D.half\" data-c=\"lvCalc\"><span>${t('hHalfDay')}</span></label><div id=\"lvI\"></div>${field(t('hWhy'), `<textarea id=\"lvW\" rows=\"2\" data-m=\"D.why\"></textarea>`)}<div class=\"g2\">${field(t('hCover'), '<input id=\"lvC\" data-m=\"D.cover\">')}${field(t('hTelLv'), '<input id=\"lvP\" inputmode=\"tel\" data-m=\"D.tel\">')}</div><div class=\"phr\">${photoIn('lvPh', t('hAttach'))}</div><div id=\"lvPv\"></div>`, btn('hLvSend', 'wait', t(me || hR().hr ? 'hSendReq' : 'hLvToHr'), hR().hr ? 'btn' : 'btn pri') + (hR().hr ? btn('hLvSend', 'ok', t('hSaveOk'), 'btn pri') : '')); A.lvCalc(); };",
+"A.hLvNew = () => { if (!HR[ST.prop]) return hrDo(() => hrCall('load', { p: ST.prop }).then(r => hrTake(ST.prop, r))).then(x => { if (x) A.hLvNew(); }); const me = ME.on ? ME.id : '', T = hC().lt.filter(x => x.on); DL = { s: me, k: T[0] && T[0].k, from: addD(today(), 1), to: addD(today(), 1), half: 0, days: '', why: '', cover: '', tel: '', ph: '' }; dlg(t(me ? 'hLvNew' : 'hLvFor'), `${me ? `<p class=\"mut\">${t('hTwoS')}</p>` : field(t('name'), `<select id=\"lvS\" data-m=\"D.s\" data-c=\"lvCalc\"><option value=\"\"></option>${byDept(STAFF[ST.prop]).map(([k, l]) => `<optgroup label=\"${esc(dn(k))}\">${opts(l.map(s => [s.id, L(s.n)]), '')}</optgroup>`).join('')}</select>`, 1)}${field(t('hLvKind'), `<select id=\"lvK\" data-m=\"D.k\" data-c=\"lvCalc\">${opts(T.map(x => [x.k, L(x.n)]), DL.k)}</select>`)}<div class=\"g2\">${field(t('hFrom'), `<input type=\"date\" id=\"lvF\" data-m=\"D.from\" data-c=\"lvCalc\" value=\"${DL.from}\">`)}${field(t('hTo'), `<input type=\"date\" id=\"lvT\" data-m=\"D.to\" data-c=\"lvCalc\" value=\"${DL.to}\">`)}</div><label class=\"cb\"><input type=\"checkbox\" id=\"lvH\" data-m=\"D.half\" data-c=\"lvCalc\"><span>${t('hHalfDay')}</span></label><div id=\"lvI\"></div>${field(t('hWhy'), `<textarea id=\"lvW\" rows=\"2\" data-m=\"D.why\"></textarea>`)}<div class=\"g2\">${field(t('hCover'), '<input id=\"lvC\" data-m=\"D.cover\">')}${field(t('hTelLv'), '<input id=\"lvP\" inputmode=\"tel\" data-m=\"D.tel\">')}</div><div class=\"phr\">${photoIn('lvPh', t('hAttach'))}</div><div id=\"lvPv\"></div>`, sendBtn('hLvSend')); A.lvCalc(); };",
 "A.lvCalc = (_v, e) => { if (e && e.type !== 'checkbox' && e.dataset.m) DL[e.dataset.m.slice(2)] = e.value; if (e && e.id === 'lvH') DL.half = e.checked ? 1 : 0; if (DL.to < DL.from || DL.half) { DL.to = DL.from; if ($('lvT')) $('lvT').value = DL.to; } const C = hC(), I = $('lvI'), x = { s: DL.s, k: DL.k, from: DL.from, to: DL.to, half: DL.half }; if (!I) return; if (!HRC.isDay(DL.from) || !HRC.isDay(DL.to)) { I.innerHTML = ''; return; } const T = HRC.leaveType(C, DL.k), n = DL.auto = HRC.leaveDays(C, x, DL.s ? (ME.on ? HR[ST.prop].sched : db().sched) : {}), b = DL.s && (ME.on || hR().hr) ? HRC.balance(C, hget('emp/' + DL.s), DL.s, hlist('leave'), DL.k, DL.from) : null; I.innerHTML = `<p class=\"tip ${b && (b.early || b.left != null && n > b.left) ? 'bad' : ''}\">${ic('calendar-week')}<span>${t('hLvCount', n)}${b ? ' · ' + (b.early ? t('hwEarly', T.sm) : b.max == null ? t('hNoLimit') : t('hLeftOf', b.left, b.max)) : ''}${T.cert ? '<br>' + t('hlCert') : ''}${T.pay < 100 ? '<br>' + t('hPaidN', T.pay) : ''}${T.tx ? '<br>' + esc(T.tx) : ''}</span></p>`; };",
 "PHOTO.lvPh = u => { DL.ph = u; $('lvPv').innerHTML = `<div class=\"thumbs\"><span><img src=\"${u}\" alt=\"${t('photo')}\"></span></div>`; };",
-"A.hLvSend = async st => { if (!DL.s) return err('lvS', tr('heWho')); if (!HRC.isDay(DL.from)) return err('lvF', tr('heDate')); if (!HRC.isDay(DL.to)) return err('lvT', tr('heDate')); if (!DL.auto) return err('lvF', tr('heNoDays')); const clash = hlist('leave').some(l => l.s === DL.s && (l.st === 'ok' || l.st === 'wait') && l.from <= DL.to && l.to >= DL.from); if (clash) return err('lvF', tr('heTwice')); const v = { s: DL.s, k: DL.k, from: DL.from, to: DL.to, half: DL.half ? 1 : 0, days: DL.auto, why: DL.why.trim(), cover: DL.cover.trim(), tel: DL.tel.trim(), ph: DL.ph, st }; if (st === 'ok') v.was = schedLeave(v, 1); if (!await hrSave([['leave/' + uid(), v]], st === 'ok' ? 'hOkDone' : 'hSent')) return; if (st === 'ok') { const D = db(); Object.keys(v.was).forEach(d => { (D.sched[d] = D.sched[d] || {})[v.s] = 'L'; }); commit(); } closeDlg(); redraw(); };",
+"A.hLvSend = async st => { if (!DL.s) return err('lvS', tr('heWho')); if (!HRC.isDay(DL.from)) return err('lvF', tr('heDate')); if (!HRC.isDay(DL.to)) return err('lvT', tr('heDate')); if (!DL.auto) return err('lvF', tr('heNoDays')); const clash = hlist('leave').some(l => l.s === DL.s && (l.st === 'ok' || isOpen(l)) && l.from <= DL.to && l.to >= DL.from); if (clash) return err('lvF', tr('heTwice')); const v = { s: DL.s, k: DL.k, from: DL.from, to: DL.to, half: DL.half ? 1 : 0, days: DL.auto, why: DL.why.trim(), cover: DL.cover.trim(), tel: DL.tel.trim(), ph: DL.ph, st }; if (await hrSave([['leave/' + uid(), v]], sentMsg(st))) { closeDlg(); redraw(); } };",
 "",
 "/* ================= overtime ================= */",
 "HVIEW.ot = () => {",
 "  const C = hC(), P = hPeople(), M = hSheets(P), Q = HRC.period(C, hYm()), l = hlist('ot').filter(x => WHO[x.s] && x.d >= Q.a && x.d <= Q.b && x.st !== 'off').sort((a, b) => (b.d + b.a).localeCompare(a.d + a.a)), rows2 = M.map(m => ({ m, f: m.days.reduce((n, r) => n + (r.more && r.st !== 'in' ? r.more[1] - r.more[0] : 0), 0), a: m.days.reduce((n, r) => n + r.ot.asked, 0) })).filter(x => x.m.ot || x.f || x.a || x.m.wait).sort((a, b) => b.m.ot - a.m.ot), cap = C.otMonth * 60;",
-"  return `<div class=\"ch\">${mNav()}<div class=\"acts\">${btn('hOtCsv', '', ic('download') + 'CSV', 'btn outb')}${btn('hOtNew', '', ic('plus') + t('hOtNew'), 'btn pri')}</div></div><p class=\"mut\">${t('hOtS', C.otDay, C.otMonth)}</p>",
+"  return `<div class=\"ch\">${mNav()}<div class=\"acts\">${btn('hOtCsv', '', ic('download') + 'CSV', 'btn outb')}${btn('hOtNew', '', ic('plus') + t('hOtFor'), 'btn pri')}</div></div><p class=\"mut\">${t('hOtS', C.otDay, C.otMonth)}</p>",
 "  <section class=\"card\"><h2>${t('hOtWho')}</h2>${rows2.map(x => `<button type=\"button\" class=\"br otb\" data-a=\"hPer\" data-x=\"${x.m.s.id}\"><span>${h(x.m.s.n)}${x.f ? `<small class=\"mor\">${t('hExtra', hrs(x.f))}</small>` : ''}${x.a > x.m.ot ? `<small>${t('hAskedN', hrs(x.a))}</small>` : ''}</span><span class=\"bar ${x.m.ot > cap ? 'over' : ''}\"><i style=\"width:${Math.min(100, x.m.ot / cap * 100)}%\"></i></span><b class=\"num ${x.m.ot > cap ? 'bad' : ''}\">${hrs(x.m.ot)}</b></button>`).join('') || empty(t('hNoOt'))}</section>",
 "  <section class=\"card\"><h2>${t('hOtList')}</h2>${l.slice(0, HV.all ? 400 : 12).map(x => reqRow({ ...x, g: 'ot' })).join('') || empty(t('hNoReq'))}${l.length > 12 ? btn('hAll', '', HV.all ? t('less') : t('showAll', l.length), 'lnk') : ''}</section>`;",
 "};",
-"A.hOtCsv = () => { const M = hSheets(hPeople()); saveFile(`overtime-${ST.prop}-${hYm()}.csv`, csv([[tr('name'), tr('dept'), tr('hDate'), tr('hIn'), tr('hOut'), tr('hOtAsk'), tr('hOtPaid'), tr('hWhy'), tr('hState')], ...M.flatMap(m => m.days.flatMap(r => r.ots.map((o, i) => [L(m.s.n), dn(m.s.d), r.d, o.a, o.b, hrs((HRC.min(o.b) - HRC.min(o.a) + 1440) % 1440), i ? '' : hrs(r.ot.min), o.why || '', tr('hq_' + o.st)])))])); };",
-"A.hOtNew = () => { const me = ME.on ? ME.id : ''; DL = { d: today(), a: '15:00', b: '17:00', why: '', p: me ? { [me]: 1 } : {} }; dlg(t('hOtNew'), `${field(t('hDate'), `<input type=\"date\" id=\"otD\" data-m=\"D.d\" value=\"${DL.d}\">`)}<div class=\"g2\">${field(t('hStart'), `<input type=\"time\" id=\"otA\" data-m=\"D.a\" value=\"${DL.a}\">`)}${field(t('hEnd'), `<input type=\"time\" id=\"otB\" data-m=\"D.b\" value=\"${DL.b}\">`)}</div>${field(t('hWhy'), '<input id=\"otW\" data-m=\"D.why\">', 1)}${me ? '' : `<div class=\"fl\"><span>${t('hOtPeople')} <em>*</em></span><div id=\"otP\" class=\"pks\">${byDept(STAFF[ST.prop]).map(([k, l]) => `<p>${esc(dn(k))}</p>${l.map(s => `<label class=\"cb\"><input type=\"checkbox\" data-m=\"D.p.${s.id}\"><span>${h(s.n)}</span></label>`).join('')}`).join('')}</div></div>`}`, btn('hOtSend', 'wait', t('hSendReq'), hR().hr ? 'btn' : 'btn pri') + (hR().hr ? btn('hOtSend', 'ok', t('hSaveOk'), 'btn pri') : '')); };",
-"A.hOtSend = async st => { const who = Object.keys(DL.p).filter(k => DL.p[k]), n = (HRC.min(DL.b) - HRC.min(DL.a) + 1440) % 1440; if (!HRC.isDay(DL.d)) return err('otD', tr('heDate')); if (HRC.min(DL.a) == null || HRC.min(DL.b) == null || !n) return err('otB', tr('heSame')); if (n > 960) return err('otB', tr('heLongOt')); if (!DL.why.trim()) return err('otW', tr('eTx')); if (!who.length) return toast(tr('heWho'), 'bad'); if (await hrSave(who.map(s => ['ot/' + uid(), { s, d: DL.d, a: DL.a, b: DL.b, why: DL.why.trim(), st }]), st === 'ok' ? 'hOkDone' : 'hSent')) { closeDlg(); redraw(); } };",
+"A.hOtCsv = () => { const M = hSheets(hPeople()); saveFile(`overtime-${ST.prop}-${hYm()}.csv`, csv([[tr('name'), tr('dept'), tr('hDate'), tr('hIn'), tr('hOut'), tr('hOtAsk'), tr('hOtPaid'), tr('hWhy'), tr('hState')], ...M.flatMap(m => m.days.flatMap(r => r.ots.map((o, i) => [L(m.s.n), dn(m.s.d), r.d, o.a, o.b, hrs((HRC.min(o.b) - HRC.min(o.a) + 1440) % 1440), i ? '' : hrs(r.ot.min), o.why || '', tr('ho_' + o.st)])))])); };",
+"A.hOtNew = () => { if (!HR[ST.prop]) return hrDo(() => hrCall('load', { p: ST.prop }).then(r => hrTake(ST.prop, r))).then(x => { if (x) A.hOtNew(); }); const me = ME.on ? ME.id : ''; DL = { d: today(), a: '15:00', b: '17:00', why: '', p: me ? { [me]: 1 } : {} }; dlg(t(me ? 'hOtNew' : 'hOtFor'), `${me ? `<p class=\"mut\">${t('hTwoS')}</p>` : ''}${field(t('hDate'), `<input type=\"date\" id=\"otD\" data-m=\"D.d\" value=\"${DL.d}\">`)}<div class=\"g2\">${field(t('hStart'), `<input type=\"time\" id=\"otA\" data-m=\"D.a\" value=\"${DL.a}\">`)}${field(t('hEnd'), `<input type=\"time\" id=\"otB\" data-m=\"D.b\" value=\"${DL.b}\">`)}</div>${field(t('hWhy'), '<input id=\"otW\" data-m=\"D.why\">', 1)}${me ? '' : `<div class=\"fl\"><span>${t('hOtPeople')} <em>*</em></span><div id=\"otP\" class=\"pks\">${byDept(STAFF[ST.prop]).map(([k, l]) => `<p>${esc(dn(k))}</p>${l.map(s => `<label class=\"cb\"><input type=\"checkbox\" data-m=\"D.p.${s.id}\"><span>${h(s.n)}</span></label>`).join('')}`).join('')}</div></div>`}`, sendBtn('hOtSend')); };",
+"A.hOtSend = async st => { const who = Object.keys(DL.p).filter(k => DL.p[k]), n = (HRC.min(DL.b) - HRC.min(DL.a) + 1440) % 1440; if (!HRC.isDay(DL.d)) return err('otD', tr('heDate')); if (HRC.min(DL.a) == null || HRC.min(DL.b) == null || !n) return err('otB', tr('heSame')); if (n > 960) return err('otB', tr('heLongOt')); if (!DL.why.trim()) return err('otW', tr('eTx')); if (!who.length) return toast(tr('heWho'), 'bad'); const A1 = HRC.min(DL.a), twice = who.find(s => hlist('ot').some(o => { const a = HRC.min(o.a), k = (HRC.min(o.b) - a + 1440) % 1440; return o.s === s && o.d === DL.d && ['wait', 'chk', 'ok'].includes(o.st) && a < A1 + n && A1 < a + k; })); if (twice) return err('otB', tr('heOtTwice', nm(twice))); if (await hrSave(who.map(s => ['ot/' + uid(), { s, d: DL.d, a: DL.a, b: DL.b, why: DL.why.trim(), st }]), sentMsg(st))) { closeDlg(); redraw(); } };",
 "",
 "/* ================= employee files ================= */",
 "const PAPERS = ['cv', 'idc', 'edu', 'health', 'photo', 'contract', 'rules'];",
@@ -3644,7 +3691,7 @@ const PAGE = [
 "const hWages = ym => { const C = hC(), shut = hClosed(ym), P = payPeople(ym), M = hSheets(P, ym); return P.map((s, i) => { const k = hget('slip/' + ym + '_' + s.id) || {}; return { s, m: M[i], adj: k.adj || [], shut: shut && !!k.c, c: shut && k.c ? k.c : HRC.wage(C, hget('emp/' + s.id), M[i], k.adj) }; }); };",
 "const kip = n => money(n) + ' ' + tr('kip');",
 "HVIEW.pay = () => {",
-"  const ym = hYm(), W = hWages(ym), shut = hClosed(ym), P = HRC.period(hC(), ym), sum = f => W.reduce((n, x) => n + f(x.c), 0), fix = W.reduce((n, x) => n + (x.shut ? 0 : x.m.fix), 0), wait = W.reduce((n, x) => n + (x.shut ? 0 : x.m.wait), 0) + hlist('leave').filter(l => l.st === 'wait' && l.from <= P.b && l.to >= P.a).length, more = W.reduce((n, x) => n + (x.shut ? 0 : x.m.days.filter(r => r.more && r.st !== 'in').length), 0), nopay = W.filter(x => !x.c.base), rec = hget('pay/' + ym + '_' + ST.prop), open = today() < P.b;",
+"  const ym = hYm(), W = hWages(ym), shut = hClosed(ym), P = HRC.period(hC(), ym), sum = f => W.reduce((n, x) => n + f(x.c), 0), fix = W.reduce((n, x) => n + (x.shut ? 0 : x.m.fix), 0), wait = W.reduce((n, x) => n + (x.shut ? 0 : x.m.wait), 0) + hlist('leave').filter(l => isOpen(l) && l.from <= P.b && l.to >= P.a).length, more = W.reduce((n, x) => n + (x.shut ? 0 : x.m.days.filter(r => r.more && r.st !== 'in').length), 0), nopay = W.filter(x => !x.c.base), rec = hget('pay/' + ym + '_' + ST.prop), open = today() < P.b;",
 "  return `<div class=\"ch\">${mNav()}<div class=\"acts\">${btn('hPayCsv', '', ic('download') + 'CSV', 'btn outb')}${btn('hPayPrint', '', ic('printer') + t('hSlipAll'), 'btn outb')}${shut ? btn('hReopen', '', t('hReopen'), 'btn') : btn('hClose', '', ic('lock') + t('hClose'), 'btn pri', open ? 'disabled' : '')}</div></div>",
 "  ${shut ? `<p class=\"tip\">${ic('lock')}<span>${t('hShutBy', nm(rec.by), fdt(rec.at))}</span></p>` : `<p class=\"tip ${fix || wait || nopay.length ? 'bad' : ''}\">${ic(fix || wait || nopay.length ? 'alert-triangle' : 'circle-check')}<span>${[open ? t('hSoFar', fd(P.b)) : '', fix ? t('hToFix', fix) : '', wait ? t('hToWait', wait) : '', more ? t('hToMore', more) : '', nopay.length ? t('hToPay', nopay.slice(0, 4).map(x => L(x.s.n)).join(', ') + (nopay.length > 4 ? ' +' + (nopay.length - 4) : '')) : ''].filter(Boolean).join('<br>') || t('hReady')}</span>${fix || more ? btn('hrTab', 'now', t('hCheckIt'), 'btn') : ''}</p>`}",
 "  <div class=\"kpis kpay\"><div><small>${t('hNetAll')}</small><b class=\"num\">${money(sum(c => c.net))}</b><span>${t('kip')}</span></div><div><small>${t('ht_ot')}</small><b class=\"num\">${money(sum(c => c.otV + c.night))}</b><span>${t('kip')}</span></div><div><small>${t('hSsAll')}</small><b class=\"num\">${money(sum(c => c.ss + c.er))}</b><span>${t('kip')}</span></div><div><small>${t('hTaxL')}</small><b class=\"num\">${money(sum(c => c.tax))}</b><span>${t('kip')}</span></div></div>",
@@ -3716,7 +3763,7 @@ const PAGE = [
 "function meView() {",
 "  const H = HR[ST.prop], s = WHO[ME.id]; if (!H || !s) return `${selfTop()}<main id=\"main\"><div class=\"w pg self\">${ME.err ? `<p class=\"tip bad\">${ic('wifi-off')}<span>${esc(ME.err)}</span>${btn('meAgain', '', ic('refresh') + t('tryAgain'), 'btn')}</p>` : `<p class=\"empty\" role=\"status\">${ic('refresh')}<span>${t('loading')}</span></p>`}</div></main>`;",
 "  const C = H.C, d = today(), m = hSheets([s], HRC.monthOf(C, d))[0], at = x => hget('att/' + x + '_' + s.id), open = HRC.openAt(at, nowT()), way = open ? 'o' : 'i', code = (H.sched[d] || {})[s.id], T = C.lt.filter(x => x.on), lv = hlist('leave').sort((a, b) => b.from.localeCompare(a.from)), ot = hlist('ot').sort((a, b) => b.d.localeCompare(a.d)), slips = hlist('slip').sort((a, b) => b.id.localeCompare(a.id)), e = hget('emp/' + s.id) || {};",
-"  const days = Array.from({ length: 14 }, (_x, i) => addD(d, i)).filter(x => (H.sched[x] || {})[s.id]), mini = l => l.slice(0, 6).map(x => btn('hReq', x.g + '|' + x.id, `<span>${x.g === 'ot' ? `${fds(x.d)} ${x.a}–${x.b}` : esc(hType(x.k))}<small>${x.g === 'ot' ? esc(x.why || '') : hSpan(x) + ' · ' + t('hDaysN', x.days)}</small></span>${pill({ wait: 'warn', ok: 'ok', no: 'bad', off: 'idle' }[x.st], t('hq_' + x.st))}`, 'rw')).join('') || empty(t('hNoReq'));",
+"  const days = Array.from({ length: 14 }, (_x, i) => addD(d, i)).filter(x => (H.sched[x] || {})[s.id]), mini = l => l.slice(0, 6).map(x => btn('hReq', x.g + '|' + x.id, `<span>${x.g === 'ot' ? `${fds(x.d)} ${x.a}–${x.b}` : esc(hType(x.k))}<small>${x.g === 'ot' ? esc(x.why || '') : hSpan(x) + ' · ' + t('hDaysN', x.days)}</small></span>${reqPill(x)}`, 'rw')).join('') || empty(t('hNoReq'));",
 "  return `${selfTop()}<main id=\"main\"><div class=\"w pg self\"><h1>${t('meHi', L(s.n))}</h1>",
 "  <section class=\"punch ${open ? 'on' : ''}\"><p>${esc(longDate(d))}</p><b class=\"num clk\" id=\"clk\">${nowHM()}</b><p>${esc(hShift(s, d, code))}</p>${open ? `<p class=\"since\">${t('meSince', open.i)}</p>` : ''}",
 "  ${C.own === 'no' ? `<p class=\"mut2\">${t('meHouse')}</p>` : `${C.pho ? `<div class=\"phr\">${photoIn('mePh', t(ME.ph ? 'mePhOk' : 'mePhoto'))}</div>` : ''}<button type=\"button\" class=\"btn big go1\" data-a=\"mePunch\" data-x=\"${way}\">${ic('clock')}${t(way === 'i' ? 'hIn' : 'hOut')}</button>${btn('mePunch', way === 'i' ? 'o' : 'i', t(way === 'i' ? 'meForgotIn' : 'meForgotOut'), 'lnk')}`}</section>",
@@ -3777,18 +3824,20 @@ const PAGE = [
 "    if (n === 2) delete e.code;",
 "    for (let i = -61; i <= 0; i++) {",
 "      const d = addD(d0, i), c = (D.sched[d] || {})[s.id], k = 'att/' + d.slice(0, 7) + '_' + s.id, q = rng('at' + p + d + s.id); if (d < start) continue;",
-"      if (c === 'L') { const t2 = q() < .5 ? 'sick' : q() < .7 ? 'annual' : 'personal'; HDB['leave/dm' + p[0] + s.id + d.replace(/-/g, '').slice(2)] = { s: s.id, k: t2, from: d, to: d, half: 0, days: 1, why: '', st: 'ok', was: {}, by: 'u3', at: addD(d, -2) + ' 09:10', hist: [{ a: 'wait', by: 'u3', at: addD(d, -2) + ' 09:10', n: '' }, { a: 'ok', by: 'u5', at: addD(d, -2) + ' 16:20', n: '' }] }; continue; }",
+"      if (c === 'L') { const t2 = q() < .5 ? 'sick' : q() < .7 ? 'annual' : 'personal'; HDB['leave/dm' + p[0] + s.id + d.replace(/-/g, '').slice(2)] = { s: s.id, k: t2, from: d, to: d, half: 0, days: 1, why: '', st: 'ok', was: {}, by: s.id, at: addD(d, -2) + ' 09:10', hist: [{ a: 'wait', by: s.id, at: addD(d, -2) + ' 09:10', n: '' }, { a: 'chk', by: 'u3', at: addD(d, -2) + ' 11:30', n: '' }, { a: 'ok', by: 'u5', at: addD(d, -2) + ' 16:20', n: '' }] }; continue; }",
 "      const sh = HRC.shift(C, p, s.d, c); if (!sh) continue; const x = q(), inn = sh.a - 12 + Math.round(q() * 12) + (x > .94 ? 15 + Math.round(q() * 30) : 0), extra = q() > .93 ? 60 + Math.round(q() * 90) : 0, out = sh.b + Math.round(q() * 9) + extra, now = -i * 1440 + nowMin(); if (x < .006 && i < -2 || inn > now) continue;",
 "      const w = { i: HRC.hhmm(inn), iv: 'k' }; if (out <= now && !(x > .5 && x < .506)) { w.o = HRC.hhmm(out); w.ov = 'k'; } (HDB[k] = HDB[k] || {})[d.slice(8)] = { w: [w] };",
-"      if (extra && i < -3 && w.o) HDB['ot/dm' + p[0] + s.id + d.replace(/-/g, '').slice(2)] = { s: s.id, d, a: HRC.hhmm(sh.b), b: HRC.hhmm(sh.b + Math.floor(extra / 30) * 30), why: L(_('งานค้างจากกะ|ວຽກຄ້າງຈາກກະ|Work left from the shift')), st: 'ok', by: s.id, at: d + ' 15:00', hist: [{ a: 'ok', by: 'u5', at: addD(d, 1) + ' 09:00', n: '' }] };",
+"      if (extra && i < -3 && w.o) HDB['ot/dm' + p[0] + s.id + d.replace(/-/g, '').slice(2)] = { s: s.id, d, a: HRC.hhmm(sh.b), b: HRC.hhmm(sh.b + Math.floor(extra / 30) * 30), why: L(_('งานค้างจากกะ|ວຽກຄ້າງຈາກກະ|Work left from the shift')), st: 'ok', by: s.id, at: d + ' 15:00', hist: [{ a: 'wait', by: s.id, at: d + ' 15:00', n: '' }, { a: 'chk', by: 'u3', at: d + ' 18:10', n: '' }, { a: 'ok', by: 'u5', at: addD(d, 1) + ' 09:00', n: '' }] };",
 "    }",
-"  }); const S = STAFF[p], ask = (k, v) => { const by = v.k ? 'u3' : v.s; HDB[k] = { ...v, st: 'wait', by, at: d0 + ' 09:05', hist: [{ a: 'wait', by, at: d0 + ' 09:05', n: '' }] }; };",
-"  ask('leave/demo' + p[0] + '1', { s: S[4].id, k: 'annual', from: addD(d0, 5), to: addD(d0, 7), half: 0, days: 3, why: L(_('กลับบ้านเยี่ยมครอบครัว|ກັບບ້ານຢາມຄອບຄົວ|Visiting family')) }); ask('ot/demo' + p[0] + '1', { s: S[7].id, d: addD(d0, 1), a: '15:00', b: '18:00', why: L(_('งานเลี้ยง 40 คน|ງານລ້ຽງ 40 ຄົນ|Party for 40')) }); });",
+"  }); const S = STAFF[p], ask = (k, v) => { HDB[k] = { ...v, st: 'wait', by: v.s, at: d0 + ' 09:05', hist: [{ a: 'wait', by: v.s, at: d0 + ' 09:05', n: '' }] }; }, pass = k => { HDB[k].st = 'chk'; HDB[k].hist.push({ a: 'chk', by: 'u3', at: d0 + ' 10:20', n: '' }); };",
+"  ask('leave/demo' + p[0] + '1', { s: S[4].id, k: 'annual', from: addD(d0, 5), to: addD(d0, 7), half: 0, days: 3, why: L(_('กลับบ้านเยี่ยมครอบครัว|ກັບບ້ານຢາມຄອບຄົວ|Visiting family')) }); ask('ot/demo' + p[0] + '1', { s: S[7].id, d: addD(d0, 1), a: '15:00', b: '18:00', why: L(_('งานเลี้ยง 40 คน|ງານລ້ຽງ 40 ຄົນ|Party for 40')) });",
+"  ask('leave/demo' + p[0] + '2', { s: S[8].id, k: 'personal', from: addD(d0, 13), to: addD(d0, 13), half: 0, days: 1, why: L(_('ทำเอกสารที่อำเภอ|ເຮັດເອກະສານຢູ່ເມືອງ|Papers at the district office')) }); pass('leave/demo' + p[0] + '2');",
+"  const o2 = 'ot/demo' + p[0] + '2'; ask(o2, { s: S[6].id, d: addD(d0, 1), a: '15:00', b: '17:00', why: L(_('เตรียมอาหารงานเลี้ยง|ກຽມອາຫານງານລ້ຽງ|Preparing the party food')) }); pass(o2); });",
 "  demoSave(); return HDB;",
 "}",
 "/** The Google side, played by this browser. */",
-"async function hrDemo(a, q) {",
-"  const M = demoRows(), now = nowT(), u = ST.user, w = KIO.on ? { type: 'kiosk', p: KIO.p } : ME.on ? { type: 'staff', id: ME.id, p: ME.p } : { type: 'user', id: u.id, hr: isHr(), lv: RANK[u.lv], places: both() ? PK : [ST.prop] };",
+"async function hrDemo(a, q, as) {",
+"  const M = demoRows(), now = nowT(), u = ST.user, w = as ? { type: 'user', id: as.id, hr: HRC.isHr(as.lv), lv: RANK[as.lv], places: PK } : KIO.on ? { type: 'kiosk', p: KIO.p } : ME.on ? { type: 'staff', id: ME.id, p: ME.p } : { type: 'user', id: u.id, hr: isHr(), lv: RANK[u.lv], places: both() ? PK : [ST.prop] };",
 "  await new Promise(r => setTimeout(r, 30)); if (a === 'kiosk') { if (!w.hr) throw { code: 'DENIED' }; return { t: 'demo' }; }",
 "  const box = { all: () => Object.entries(M), get: k => M[k] || null, put: l => { l.forEach(([k, v]) => { if (v == null) delete M[k]; else M[k] = JSON.parse(JSON.stringify(v)); }); demoSave(); }, staff: demoStaff, sched: p => db(p), now, newCode: () => String(10000000 + Math.floor(Math.random() * 89999999)), miss: () => false,",
 "    putStaff: x => { const s = { id: x.id || 's' + uid().slice(-8), d: x.d, n: x.n, head: x.head, on: x.on }, p = x.place, l = STAFFX[p], i = l.findIndex(y => y.id === s.id); if (i >= 0) l[i] = s; else l.push(s); demoPeople(); LS.set('staffx', STAFFX); return s.id; } };",
@@ -3902,16 +3951,19 @@ const PAGE = [
 "const schIssues = (p, ds) => HRC.roster(hC(p), p, STAFF[p], ds.filter(d => d >= today()), db(p).sched, hlist('leave', p)).map(x => tr('hi_' + x.k, x.s ? nm(x.s) : fds(x.d), x.n || (x.dep ? dn(x.dep, p) : x.s ? fds(x.d || ds[0]) : '')));",
 "/** Who may change a day: HR and the owner any day from now on. A manager too, except today once it is published. */",
 "const schMay = (D, d) => d >= today() && (isHr() || can('mgr') && (d > today() || !D.pub[d]));",
-"/** Leave of this property that a manager handed in or needs to plan around. */",
-"const schLeave = () => `<section class=\"card np\"><div class=\"ch\"><h2>${t('schLv')}</h2>${btn('hLvNew', '', ic('plus') + t('hLvFor'), 'btn pri')}</div><p class=\"mut\">${t('schLvS')}</p>${hlist('leave').filter(x => WHO[x.s] && (x.st === 'wait' || x.st === 'ok' && x.to >= today() || x.st === 'no' && x.by === ST.user.id && x.to >= addD(today(), -7))).sort((a, b) => a.from.localeCompare(b.from)).map(x => reqRow({ ...x, g: 'leave' })).join('') || empty(t('hNoReq'))}</section>`;",
+"/** Leave that has passed the manager, to plan around. */",
+"const schLeave = () => `<section class=\"card np\"><div class=\"ch\"><h2>${t('schLv')}</h2>${btn('hLvNew', '', ic('plus') + t('hLvFor'), 'btn pri')}</div><p class=\"mut\">${t('schLvS')}</p>${hlist('leave').filter(x => WHO[x.s] && (x.st === 'chk' || x.st === 'ok' && x.to >= today() || x.st === 'no' && x.to >= addD(today(), -7))).sort((a, b) => a.from.localeCompare(b.from)).map(x => reqRow({ ...x, g: 'leave' })).join('') || empty(t('hNoReq'))}</section>`;",
+"/** What the manager has to check comes first on the page, the rest is listed under the schedule. */",
+"const schReqs = () => { const l = hWaiting(); return l.length ? `<section class=\"card\"><h2>${t('hTodo')} <small>${l.length}</small></h2>${l.map(reqRow).join('')}</section>` : ''; };",
+"const schOt = () => `<section class=\"card np\"><div class=\"ch\"><h2>${t('schOt')}</h2>${btn('hOtNew', '', ic('plus') + t('hOtFor'), 'btn pri')}</div><p class=\"mut\">${t('schOtS')}</p>${hlist('ot').filter(x => WHO[x.s] && (x.st === 'chk' || (x.st === 'ok' || x.st === 'no') && x.d >= addD(today(), -7))).sort((a, b) => (b.d + b.a).localeCompare(a.d + a.a)).slice(0, 40).map(x => reqRow({ ...x, g: 'ot' })).join('') || empty(t('hNoReq'))}</section>`;",
 "VIEW.staff = () => {",
 "  const p = ST.prop, D = db(p), st = addD(monday(today()), WK * 7), ds = Array.from({ length: 7 }, (_x, i) => addD(st, i)), hr = isHr(), ed = hr || can('mgr'), unp = ds.filter(d => d >= today() && !D.pub[d]), ap = D.appr[st] || {}, iss = ed && unp.length ? schIssues(p, ds) : [], code = (d, s) => (D.sched[d] || {})[s], blank = !ds.some(d => STAFF[p].some(s => 'MANL'.includes(code(d, s.id) || 'O'))), hrsOf = k => { const x = HRC.shift(hC(p), p, '', k); return x ? ` ${HRC.hhmm(x.a)}–${HRC.hhmm(x.b)}` : ''; };",
 "  const say = ap.st === 'back' ? t('schBackT', ap.n || '–') : ap.st === 'sent' ? t('schWait', nm(ap.by), fdt(ap.at)) : '';",
 "  return `<div class=\"w pg\"><div class=\"ph\"><h1>${t('tab_staff')}</h1><div class=\"acts\">${btn('wk', -1, ic('arrow-left'), 'ib', `aria-label=\"${t('prevWk')}\" ${WK <= -8 ? 'disabled' : ''}`)}<b class=\"num\">${fds(ds[0])} – ${fds(ds[6])}</b>${btn('wk', 1, ic('arrow-right'), 'ib', `aria-label=\"${t('nextWk')}\" ${WK >= 4 ? 'disabled' : ''}`)}${btn('schPic', st, ic('camera') + t('mkPic'), 'btn')}${btn('schPrint', st, ic('printer') + t('print'), 'btn outb')}</div></div>",
-"  ${unp.length ? `<div class=\"tip ${ap.st === 'back' ? 'bad' : ''}\">${ic('calendar-week')}<span>${say ? `${say}<br>` : ''}${t('unpub', unp.map(fds).join(', '))}</span>${blank && ed && WK > -8 ? btn('schCopy', st, ic('copy') + t('schCopy'), 'btn') : ''}${blank || !ed ? '' : hr ? (ap.st === 'sent' ? btn('schBack', st, t('schBack'), 'btn') : '') + btn('pub', unp.join(','), t('schOk'), 'btn pri') : ap.st === 'sent' ? '' : btn('schSend', st, t('schSend'), 'btn pri')}</div>` : ds[6] >= today() ? `<p class=\"tip\">${ic('circle-check')}<span>${t('pubAll')}${ap.st === 'ok' && ap.ok ? '<br>' + t('schOkBy', nm(ap.ok), fdt(ap.okAt)) : ''}</span></p>` : ''}",
+"  ${ed && !hr ? schReqs() : ''}${unp.length ? `<div class=\"tip ${ap.st === 'back' ? 'bad' : ''}\">${ic('calendar-week')}<span>${say ? `${say}<br>` : ''}${t('unpub', unp.map(fds).join(', '))}</span>${blank && ed && WK > -8 ? btn('schCopy', st, ic('copy') + t('schCopy'), 'btn') : ''}${blank || !ed ? '' : hr ? (ap.st === 'sent' ? btn('schBack', st, t('schBack'), 'btn') : '') + btn('pub', unp.join(','), t('schOk'), 'btn pri') : ap.st === 'sent' ? '' : btn('schSend', st, t('schSend'), 'btn pri')}</div>` : ds[6] >= today() ? `<p class=\"tip\">${ic('circle-check')}<span>${t('pubAll')}${ap.st === 'ok' && ap.ok ? '<br>' + t('schOkBy', nm(ap.ok), fdt(ap.okAt)) : ''}</span></p>` : ''}",
 "  ${ed && unp.length && !blank ? iss.length ? `<details class=\"card iss\" ${hr && ap.st === 'sent' ? 'open' : ''}><summary>${ic('alert-triangle')}${t('schIss')} <small>${iss.length}</small></summary><ul class=\"pl\">${iss.slice(0, 40).map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : `<p class=\"mut okl\">${ic('circle-check')} ${t('schClean')}</p>` : ''}",
 "  <p class=\"key\">${SHC.map(k => `<span><i class=\"sh s${k}\">${t('shs_' + k)}</i>${t('sh_' + k)}${hrsOf(k)}</span>`).join('')}</p>${ed && ds[6] >= today() ? `<p class=\"mut\">${t(hr ? 'schedHow' : 'schHowMgr')}</p>` : ''}",
-"  <section class=\"card np\"><div class=\"scroll\"><table class=\"sch\"><thead><tr><th class=\"name\">${t('name')}</th>${ds.map(d => `<th class=\"${d === today() ? 'now' : ''}\">${h(DOW[dparse(d).getDay()])}<small>${+d.slice(8)}</small></th>`).join('')}</tr></thead>${DKEYS[p].map(k => `<tbody><tr class=\"dh2\"><th class=\"name\" colspan=\"8\">${esc(dn(k))}</th></tr>${STAFF[p].filter(s => s.d === k).map(s => `<tr><th class=\"name\" scope=\"row\">${h(s.n)}<small>${h(s.head ? HEAD : POS[s.d])}</small></th>${ds.map(d => { const v = code(d, s.id) || 'O', tx = `<i class=\"sh s${v}\">${t('shs_' + v)}</i>`; return `<td class=\"${d === today() ? 'now' : ''}\">${schMay(D, d) ? btn('sch', d + '|' + s.id, tx, 'shb', `aria-label=\"${h(s.n)} ${fds(d)} ${t('sh_' + v)}\"`) : tx}</td>`; }).join('')}</tr>`).join('')}</tbody>`).join('')}<tfoot><tr><th class=\"name\">${t('onDuty')}</th>${ds.map(d => `<td class=\"num\">${STAFF[p].filter(s => 'MAN'.includes(code(d, s.id) || 'O')).length}</td>`).join('')}</tr></tfoot></table></div></section>${ed && !hr ? schLeave() : ''}</div>`;",
+"  <section class=\"card np\"><div class=\"scroll\"><table class=\"sch\"><thead><tr><th class=\"name\">${t('name')}</th>${ds.map(d => `<th class=\"${d === today() ? 'now' : ''}\">${h(DOW[dparse(d).getDay()])}<small>${+d.slice(8)}</small></th>`).join('')}</tr></thead>${DKEYS[p].map(k => `<tbody><tr class=\"dh2\"><th class=\"name\" colspan=\"8\">${esc(dn(k))}</th></tr>${STAFF[p].filter(s => s.d === k).map(s => `<tr><th class=\"name\" scope=\"row\">${h(s.n)}<small>${h(s.head ? HEAD : POS[s.d])}</small></th>${ds.map(d => { const v = code(d, s.id) || 'O', tx = `<i class=\"sh s${v}\">${t('shs_' + v)}</i>`; return `<td class=\"${d === today() ? 'now' : ''}\">${schMay(D, d) ? btn('sch', d + '|' + s.id, tx, 'shb', `aria-label=\"${h(s.n)} ${fds(d)} ${t('sh_' + v)}\"`) : tx}</td>`; }).join('')}</tr>`).join('')}</tbody>`).join('')}<tfoot><tr><th class=\"name\">${t('onDuty')}</th>${ds.map(d => `<td class=\"num\">${STAFF[p].filter(s => 'MAN'.includes(code(d, s.id) || 'O')).length}</td>`).join('')}</tr></tfoot></table></div></section>${ed && !hr ? schLeave() + schOt() : ''}</div>`;",
 "};",
 "A.wk = n => { WK = Math.max(-8, Math.min(4, WK + +n)); redraw(); };",
 "/** A day changed after it was approved has to be approved again, so its week opens up too. */",

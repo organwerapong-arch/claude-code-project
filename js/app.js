@@ -88,7 +88,7 @@ function badge(k) {
   if (k === 'sop' && can('mgr')) return db().audits.filter(a => a.st === 'submitted').length;
   if (k === 'sop') return db().audits.filter(a => a.st === 'returned' && a.by === ST.user.id).length;
   if (k === 'hr') return hWaiting().length;
-  if (k === 'staff') return schTodo(ST.prop).length;
+  if (k === 'staff') return schTodo(ST.prop).length + (isHr() ? 0 : hWaiting().length);
   if (k === 'fb' && can('area')) return db().fb.filter(x => x.st === 'open').length;
   return 0;
 }
@@ -138,9 +138,9 @@ function lanes(p) {
   if (lo.length) follow.push({ i: 'package', tt: t('lowN', lo.length), ts: lo.slice(0, 3).map(i => h(i.n)).join(' · '), a: 'tool', x: 'purchase' });
   const rp = D.repairs.filter(x => x.st !== 'done');
   if (rp.length) follow.push({ i: 'tool', tt: t('repN', rp.length), ts: t('oldest', dur(Math.max(...rp.map(x => minsSince(x.at))))), a: 'tool', x: 'repair' });
-  const wk = schTodo(p), hw = isHr() && HR[p] ? hWaiting(p).length : 0;
+  const wk = schTodo(p), hw = HR[p] && p === ST.prop ? hWaiting(p).length : 0;
   if (wk.length) follow.push({ i: 'calendar-week', tt: t(isHr() ? 'schAskN' : 'schBackN', wk.length), ts: wk.map(([k]) => fds(k) + ' – ' + fds(addD(k, 6))).join(' · '), a: 'schSee', x: wk[0][0] });
-  if (hw && p === ST.prop) follow.push({ i: 'users', tt: t('hWaitN', hw), ts: t('hWaitNs'), a: 'hrGo', x: 'now' });
+  if (hw) follow.push(isHr() ? { i: 'users', tt: t('hWaitN', hw), ts: t('hWaitNs'), a: 'hrGo', x: 'now' } : { i: 'users', tt: t('hTodoN', hw), ts: t('hTodoS'), a: 'go', x: 'staff' });
   const sub = D.audits.filter(a => a.st === 'submitted'), ret = D.audits.filter(a => a.st === 'returned'), fo = D.audits.filter(a => a.follow && a.follow < d && !D.audits.some(b => b.staff === a.staff && b.d > a.d));
   if (sub.length && can('mgr')) follow.push({ i: 'clipboard-check', tt: t('subN', sub.length), ts: sub.slice(0, 3).map(a => esc(nm(a.staff))).join(' · '), a: 'sopTab', x: 'queue' });
   if (ret.length) follow.push({ i: 'arrow-left', tt: t('retN', ret.length), ts: ret.map(a => esc(nm(a.staff))).join(' · '), a: 'sopTab', x: 'eval' });

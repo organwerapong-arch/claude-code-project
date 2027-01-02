@@ -12,7 +12,8 @@
      ot/<id>               { s, d, a, b, why, st, by, at, hist }
      slip/<yyyy-mm>_<staff> { adj: [{ n, v }], c } c = the figures as they were when the month was closed
      pay/<yyyy-mm>_<place>  { st: 'ok' } when the month is closed
-   st is 'wait', 'ok', 'no' or 'off' (taken back). */
+   st of a request: 'wait' → 'chk' (a manager approved it, HR has not) → 'ok', or 'no', or 'off' (taken back).
+   Only 'ok' counts, and nothing gets there except through 'chk'. */
 const HRC = (() => {
   /* ---------- dates and times as plain text ---------- */
   const two = n => String(n).padStart(2, '0');
@@ -117,11 +118,11 @@ const HRC = (() => {
    */
   const sheet = (C, x) => {
     const e = x.e || {}, a = e.start && e.start > x.a ? e.start : x.a, b = e.end && e.end < x.b ? e.end : x.b, mine = x.leaves.filter(l => l.s === x.s.id && l.st === 'ok'), ots = x.ots.filter(o => o.s === x.s.id);
-    const o = { s: x.s, a: x.a, b: x.b, full: gap(x.a, x.b) + 1, emp: Math.max(0, gap(a, b) + 1), days: [], n: { work: 0, late: 0, lateMin: 0, earlyMin: 0, abs: 0, off: 0, paid: 0, cutLeave: 0 }, lv: {}, reg: 0, night: 0, ot: 0, by: {}, fix: 0, wait: ots.filter(q => q.st === 'wait' && q.d >= x.a && q.d <= x.b).length };
+    const o = { s: x.s, a: x.a, b: x.b, full: gap(x.a, x.b) + 1, emp: Math.max(0, gap(a, b) + 1), days: [], n: { work: 0, late: 0, lateMin: 0, earlyMin: 0, abs: 0, off: 0, paid: 0, cutLeave: 0 }, lv: {}, reg: 0, night: 0, ot: 0, by: {}, fix: 0, wait: ots.filter(q => (q.st === 'wait' || q.st === 'chk') && q.d >= x.a && q.d <= x.b).length };
     range(a, b).forEach(d => {
       const r = day(C, { d, p: x.p, dep: x.s.d, code: (x.sched[d] || {})[x.s.id], rec: (x.att(d.slice(0, 7)) || {})[d.slice(8)], leave: mine.find(l => l.from <= d && l.to >= d), now: x.now });
       const t = r.ot = overtime(C, r, ots.filter(q => q.d === d)); r.ots = ots.filter(q => q.d === d && q.st !== 'off'); r.rec = (x.att(d.slice(0, 7)) || {})[d.slice(8)] || null;
-      if (r.ots.some(q => q.st === 'ok' || q.st === 'wait')) r.more = null;
+      if (r.ots.some(q => q.st === 'ok' || q.st === 'wait' || q.st === 'chk')) r.more = null;
       o.days.push(r); o.reg += r.reg; o.night += r.night; o.ot += t.min;
       [t.by, r.hw].forEach(y => y && Object.keys(y).forEach(k => { o.by[k] = (o.by[k] || 0) + y[k]; }));
       if (r.in != null || r.out != null) { if (r.st !== 'rest') o.n.work += r.half ? .5 : 1; }
@@ -156,7 +157,7 @@ const HRC = (() => {
   const balance = (C, e, sid, leaves, k, on) => {
     const T = leaveType(C, k), own = ((e || {}).lv || {})[k], set = own != null && own !== '', early = !set && T.sm && e && e.start && served(e.start, on) < T.sm ? 1 : 0;
     const max = set ? +own : early ? 0 : T.days || null, sum = st => leaves.filter(l => l.s === sid && l.k === k && l.st === st && l.from.slice(0, 4) === on.slice(0, 4)).reduce((n, l) => n + (+l.days || 0), 0);
-    return { max, early, used: sum('ok'), wait: sum('wait'), left: max == null ? null : max - sum('ok') };
+    return { max, early, used: sum('ok'), wait: sum('wait') + sum('chk'), left: max == null ? null : max - sum('ok') };
   };
 
   /* ---------- checking a week's schedule before it is approved ---------- */
@@ -168,7 +169,7 @@ const HRC = (() => {
       const w = ds.filter(d => on(d, s)), h = w.reduce((n, d) => { const x = shift(C, p, s.d, code(d, s)); return n + x.b - x.a - x.br; }, 0) / 60; let run = 0, seven = '';
       range(add(ds[0], -6), ds[ds.length - 1]).forEach(d => { run = on(d, s) ? run + 1 : 0; if (run >= 7 && d >= ds[0] && !seven) seven = d; });
       if (w.length === 7) out.push({ k: 'nooff', s: s.id }); else if (seven) out.push({ k: 'seven', s: s.id, d: seven }); else if (h > C.week) out.push({ k: 'hours', s: s.id, n: Math.round(h * 10) / 10 });
-      ds.forEach(d => { const q = add(d, -1); if (on(d, s) && on(q, s) && shift(C, p, s.d, code(d, s)).a + 1440 - shift(C, p, s.d, code(q, s)).b < 480) out.push({ k: 'tight', s: s.id, d }); if (on(d, s)) { const l = leaves.find(x => x.s === s.id && !x.half && x.from <= d && x.to >= d && (x.st === 'ok' || x.st === 'wait')); if (l) out.push({ k: l.st === 'ok' ? 'onleave' : 'askleave', s: s.id, d }); } });
+      ds.forEach(d => { const q = add(d, -1); if (on(d, s) && on(q, s) && shift(C, p, s.d, code(d, s)).a + 1440 - shift(C, p, s.d, code(q, s)).b < 480) out.push({ k: 'tight', s: s.id, d }); if (on(d, s)) { const l = leaves.find(x => x.s === s.id && !x.half && x.from <= d && x.to >= d && (x.st === 'ok' || x.st === 'wait' || x.st === 'chk')); if (l) out.push({ k: l.st === 'ok' ? 'onleave' : 'askleave', s: s.id, d }); } });
     });
     return out;
   };
@@ -199,16 +200,19 @@ const HRC = (() => {
   /** Only these levels open people's records, decide on requests and approve schedules. */
   const isHr = lv => lv === 'hr' || lv === 'owner';
   /** who = { type: 'user', id, hr, lv, places } or { type: 'staff', id, p } or { type: 'kiosk', p }. Managers (lv 2 and up) may only hand in leave for someone. */
-  const rights = w => { const hr = w.type === 'user' && !!w.hr; return { hr, ask: hr || w.type === 'user' && w.lv >= 2 }; };
+  const rights = w => { const hr = w.type === 'user' && !!w.hr; const one = w.type === 'user' && w.lv >= 2; return { hr, one, ask: hr || one }; };
   /** The rules a schedule needs. Nothing about pay, tax or codes. */
-  const openSet = s => { const o = {}; ['from', 'sh', 'hol', 'week', 'lt'].forEach(k => { if (s[k] !== undefined) o[k] = s[k]; }); return o; };
+  const openSet = s => { const o = {}; ['from', 'sh', 'hol', 'week', 'lt', 'otDay', 'otMonth', 'cut'].forEach(k => { if (s[k] !== undefined) o[k] = s[k]; }); return o; };
   const inPlace = (s, p) => !!s && (s.place === p || s.place === 'all');
   /** The part of a record this person may see, or null. */
   const show = (R, w, k, v) => {
     const g = kind(k);
     if (w.type === 'staff') { if (g === 'emp') { const o = Object.assign({}, v); delete o.code; return o; } return g === 'slip' ? (v.c ? { c: v.c } : null) : g === 'pay' ? null : v; }
-    if (R.hr) return v; if (g !== 'leave' || !R.ask) return null; if (v.by === w.id) return v;
-    const o = {}; ['s', 'k', 'from', 'to', 'half', 'days', 'st', 'by', 'at'].forEach(c => { if (v[c] !== undefined) o[c] = v[c]; }); return o;
+    if (R.hr) return v; if (!R.ask) return null; if (g === 'ot') return v; if (g !== 'leave') return null; if (v.by === w.id) return v;
+    /* A manager reads the reason while a request is open, and of those they decided on. The certificate and phone number stay with HR. */
+    const o = {}, H = v.hist || [], full = v.st === 'wait' || v.st === 'chk' || H.some(x => x.by === w.id);
+    ['s', 'k', 'from', 'to', 'half', 'days', 'st', 'by', 'at'].concat(full ? ['why', 'cover'] : []).forEach(c => { if (v[c] !== undefined) o[c] = v[c]; });
+    o.hist = H.map(x => full ? x : { a: x.a, by: x.by, at: x.at }); if (full && v.ph) o.doc = 1; return o;
   };
   /**
    * One request from the page.
@@ -227,7 +231,7 @@ const HRC = (() => {
         const g = kind(k); if (g === 'set' || !v) return; const sid = sidOf(k, v);
         if (mine ? sid !== w.id : g === 'pay' ? rest(k).slice(8) !== p : !inPlace(by[sid], p)) return;
         if (g === 'att' && !months.includes(rest(k).slice(0, 7))) return; if ((g === 'slip' || g === 'pay') && !mine && !months.includes(rest(k).slice(0, 7))) return;
-        if (g === 'ot' && v.st !== 'wait' && (v.d < a || v.d > b)) return; if (g === 'leave' && v.st !== 'wait' && v.to < year) return;
+        if (g === 'ot' && v.st !== 'wait' && v.st !== 'chk' && (v.d < a || v.d > b)) return; if (g === 'leave' && v.st !== 'wait' && v.st !== 'chk' && v.to < year) return;
         const o = show(R, w, k, v); if (o) rows.push([k, o]);
       });
       const set = box.get('set/main') || {}, out = { rows, set: R.hr || mine ? set : openSet(set), r: R, months, now };
@@ -281,13 +285,15 @@ const HRC = (() => {
         }
         return Object.keys(cur || {}).some(d => !(d in out)) ? undefined : out;
       }
-      /* Leave and overtime: people ask for themselves, a manager may hand in leave for someone, HR or the owner decides. Every step is signed by this side. */
-      if (!next) return undefined; const ST = ['wait', 'ok', 'no', 'off'], own = w.type === 'staff' ? sid === w.id : !!cur && cur.by === w.id;
+      /* Leave and overtime take two approvals, a manager's and then HR's. People ask for themselves. What a manager hands in for someone has passed the first. The owner may do either step. Every step is signed by this side. */
+      if (!next) return undefined; const ST = ['wait', 'chk', 'ok', 'no', 'off'], own = w.type === 'staff' ? sid === w.id : !!cur && cur.by === w.id;
       if (!ST.includes(next.st)) return undefined;
       if (g === 'leave' && !(isDay(next.from) && isDay(next.to) && next.from <= next.to && gap(next.from, next.to) < 200 && C.lt.some(x => x.k === next.k) && +next.days >= 0)) return undefined;
       if (g === 'ot' && !(isDay(next.d) && min(next.a) != null && min(next.b) != null && next.a !== next.b)) return undefined;
-      if (w.type === 'user' && !R.hr && (g === 'ot' || !R.ask)) return undefined;
-      if (!R.hr) { if (!cur ? next.st !== 'wait' : !(own && cur.st === 'wait' && next.st === 'off' && same(Object.assign({}, cur, { st: 0 }), Object.assign({}, next, { st: 0 })))) return undefined; }
+      if (w.type === 'user' && !R.ask) return undefined;
+      const was = cur && cur.st, to = next.st, open = was === 'wait' || was === 'chk', fixed = g === 'ot' ? ['s', 'd', 'a', 'b', 'why'] : ['s', 'k', 'from', 'to', 'half', 'days', 'why', 'cover', 'tel', 'ph'];
+      if (cur && !fixed.every(c => same(cur[c], next[c])) || !R.hr && !same((cur || {}).was, next.was)) return undefined; if (cur && was === to) return cur;
+      if (!(!cur ? to === (R.one ? 'chk' : 'wait') : R.one && was === 'wait' && (to === 'chk' || to === 'no') || R.hr && (was === 'chk' && (to === 'ok' || to === 'no') || was === 'ok' && to === 'off') || own && open && to === 'off')) return undefined;
       const o = Object.assign({}, next, { by: cur ? cur.by : w.id, at: cur ? cur.at : now.s, hist: (cur || {}).hist || [] }); if (!cur || cur.st !== next.st) o.hist = o.hist.concat({ a: next.st, by: w.id, at: now.s, n: String(next.note || '').slice(0, 300) }); return o;
     }
 
